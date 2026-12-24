@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tabletop Realms — audio workbench</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; padding: 18px 22px 60px; background: #1d1813; color: #eadfc8; font: 14px/1.4 Georgia, 'Times New Roman', serif; }
+      h1 { font-size: 20px; font-weight: normal; letter-spacing: 0.04em; margin: 0 0 12px; color: #f3d9a0; }
+      .row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 14px; }
+      .dim { opacity: 0.6; }
+      .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+      fieldset { border: 1px solid #4a3d2c; border-radius: 6px; margin: 0 0 10px; padding: 8px 10px 10px; }
+      legend { color: #c9a868; padding: 0 6px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+      button { background: #2c241b; color: #eadfc8; border: 1px solid #5b4a33; border-radius: 4px; padding: 4px 9px; margin: 2px; font: inherit; font-size: 13px; cursor: pointer; }
+      button:hover { background: #3a2f22; border-color: #c9a868; }
+      button.primary { background: #6b4d1e; border-color: #c9a868; }
+      select, input[type='text'] { background: #2c241b; color: #eadfc8; border: 1px solid #5b4a33; border-radius: 4px; padding: 3px 6px; font: inherit; }
+      input[type='range'] { width: 90px; vertical-align: middle; }
+      pre { font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow-x: auto; color: #d8ccb2; }
+    </style>
+  </head>
+  <body>
+    <h1>Tabletop Realms — audio workbench</h1>
+    <div id="app"></div>
+    <script type="module" src="/src/dev/audioDemo.ts"></script>
+  </body>
+</html>

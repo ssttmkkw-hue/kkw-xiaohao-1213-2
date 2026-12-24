@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tabletop Realms — dice workbench</title>
+    <style>
+      :root { color-scheme: dark; }
+      html, body { margin: 0; height: 100%; background: #120e0a; overflow: hidden; }
+      canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+      #hud { position: fixed; left: 14px; bottom: 12px; color: #eadfc8; font: 13px/1.5 Georgia, 'Times New Roman', serif; opacity: 0.82; pointer-events: none; text-shadow: 0 1px 2px #000; white-space: pre-line; }
+      #bar { position: fixed; left: 14px; top: 12px; display: flex; flex-wrap: wrap; gap: 6px; max-width: 70vw; }
+      #bar button, #bar select { background: #2c241bd9; color: #eadfc8; border: 1px solid #5b4a33; border-radius: 4px; padding: 4px 9px; font: 13px Georgia, serif; cursor: pointer; }
+      #bar button:hover { border-color: #c9a868; }
+      body.shot #bar, body.shot #hud { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="bar"></div>
+    <div id="hud"></div>
+    <script type="module" src="/src/dev/diceDemo.ts"></script>
+  </body>
+</html>

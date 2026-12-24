@@ -1,0 +1,27 @@
+{
+  "name": "tabletop-realms",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PROJECT TABLETOP REALMS — The Lantern Realms: a living 3D tabletop adventure",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "shot": "node tools/shot.mjs"
+  },
+  "dependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "cannon-es": "^0.20.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

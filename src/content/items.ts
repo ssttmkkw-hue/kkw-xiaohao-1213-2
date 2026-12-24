@@ -1,0 +1,35 @@
+import type { Id, ItemDef } from '../engine/types';
+
+const list: ItemDef[] = [
+  { id: 'healing_potion', name: 'Lanternbrook Tonic', icon: 'potion', kind: 'consumable', rarity: 'common',
+    description: 'Odile\'s amber tonic. Restores 2d4+3 health and rouses a downed ally.',
+    use: { target: 'ally', range: 1, apCost: 1, effects: [{ type: 'heal', dice: '2d4', bonus: 3, revive: true }] } },
+  { id: 'honey_cakes', name: 'Honey Cakes', icon: 'cake', kind: 'quest', rarity: 'common',
+    description: 'Still warm from Bram\'s oven. Something small and hungry might be glad of them.' },
+  { id: 'whetstone', name: 'Hilda\'s Whetstone', icon: 'whetstone', kind: 'equipment', rarity: 'uncommon',
+    description: 'A river-stone that keeps an edge keen. Knight and Ranger gain +1 damage.',
+    equip: { who: ['knight', 'ranger'], stats: { might: 1, finesse: 1 } } },
+  { id: 'kite_charm', name: 'Pip\'s Lucky Ribbon', icon: 'charm', kind: 'charm', rarity: 'uncommon',
+    description: 'A kite-tail ribbon tied with fierce sincerity. Use to wrap an ally in a 6 point ward.',
+    use: { target: 'ally', range: 3, apCost: 1, effects: [{ type: 'status', status: 'shielded', duration: 3, potency: 6 }] } },
+  { id: 'scout_journal', name: 'Scout\'s Journal', icon: 'book', kind: 'quest', rarity: 'common',
+    description: '"…the little thieves carry a brass sigil. They say it opens the old door under the hill."' },
+  { id: 'lantern_sigil', name: 'Lantern Sigil', icon: 'key', kind: 'quest', rarity: 'rare',
+    description: 'A brass key-seal shaped like a flame within a ring. It hums near old stone.' },
+  { id: 'spirit_seed', name: 'Whisperwood Seed', icon: 'seed', kind: 'charm', rarity: 'rare',
+    description: 'A gift of the forest. Use to bless an ally for 3 rounds and restore 1d8+4 health.',
+    use: { target: 'ally', range: 4, apCost: 1, effects: [{ type: 'heal', dice: '1d8', bonus: 4, revive: true }, { type: 'status', status: 'blessed', duration: 3 }] } },
+  { id: 'fire_scroll', name: 'Scroll of Emberfall', icon: 'scroll', kind: 'consumable', rarity: 'rare',
+    description: 'Anyone may read it once: a 3×3 rain of embers for 2d6+2 fire damage, setting foes Burning.',
+    use: { target: 'enemyTile', range: 5, apCost: 1, effects: [{ type: 'damageArea', radius: 1, dice: '2d6', bonus: 2, damageType: 'fire', status: 'burning' }] } },
+  { id: 'moonwater', name: 'Vial of Moonwater', icon: 'vial', kind: 'consumable', rarity: 'rare',
+    description: 'Drawn from a well that has never seen the sun. Restores 3d6+6 health and rouses the fallen.',
+    use: { target: 'ally', range: 1, apCost: 1, effects: [{ type: 'heal', dice: '3d6', bonus: 6, revive: true }] } },
+  { id: 'warden_bracer', name: 'Warden\'s Bracer', icon: 'bracer', kind: 'equipment', rarity: 'rare',
+    description: 'Runed bronze of the old Lantern Wardens. The whole party gains +1 Armor.',
+    equip: { who: 'party', stats: { armor: 1 } } },
+  { id: 'forgotten_lantern', name: 'The Forgotten Lantern', icon: 'lantern', kind: 'quest', rarity: 'relic',
+    description: 'Its flame is neither fire nor moonlight. Lanternbrook has slept safely beneath it for three hundred years.' },
+];
+
+export const ITEMS: Record<Id, ItemDef> = Object.fromEntries(list.map((i) => [i.id, i]));
