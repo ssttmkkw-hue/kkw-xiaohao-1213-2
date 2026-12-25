@@ -78,7 +78,7 @@ export const VILLAGE: BoardDef = {
       ],
     },
     {
-      id: 'hilda', kind: 'npc', name: 'Hilda Emberhand', pos: { x: 15, y: 6 }, state: 'idle', facing: 0, props: { model: 'smith' },
+      id: 'hilda', kind: 'npc', name: 'Hilda Emberhand', pos: { x: 15, y: 6 }, state: 'idle', facing: 0, props: { model: 'smith', offsetY: 0.3 },
       interactions: [
         { id: 'talk', label: 'Talk to Hilda', when: { notFlag: 'hildaMet' }, effects: [{ type: 'setFlag', flag: 'hildaMet', value: true }, { type: 'dialogue', id: 'hilda_meet' }] },
         { id: 'again', label: 'Talk to Hilda', when: { flag: 'hildaMet' }, effects: [{ type: 'bark', speaker: 'hilda', text: 'Steel remembers who looked after it. Bring it back in one piece.' }] },

@@ -53,15 +53,15 @@ export const G = {
     for (let i = 0; i < segs; i++) {
       for (let j = 0; j < radial; j++) {
         const a = i * radial + j, b = i * radial + ((j + 1) % radial), c = a + radial, d = b + radial;
-        idx.push(a, c, b, b, c, d);
+        idx.push(a, b, c, b, d, c); // outward-facing (binormal = tangent × normal)
       }
     }
     if (caps) {
       const s0 = pos.length / 3; curve.getPointAt(0, P); pos.push(P.x, P.y, P.z);
-      for (let j = 0; j < radial; j++) idx.push(s0, j, (j + 1) % radial);
+      for (let j = 0; j < radial; j++) idx.push(s0, (j + 1) % radial, j);
       const s1 = pos.length / 3; curve.getPointAt(1, P); pos.push(P.x, P.y, P.z);
       const o = segs * radial;
-      for (let j = 0; j < radial; j++) idx.push(s1, o + ((j + 1) % radial), o + j);
+      for (let j = 0; j < radial; j++) idx.push(s1, o + j, o + ((j + 1) % radial));
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

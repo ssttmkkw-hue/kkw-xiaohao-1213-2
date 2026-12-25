@@ -10,13 +10,21 @@ import { fbm, mulberry32, rpick, rrange } from '../kit/noise';
 
 /** Whisperwood extension of the master palette: deep teal-greens, sage lichen, amber autumn accents, spirit glows. */
 export const WW = {
-  tealDeep: '#234239', teal: '#2f5548', tealMid: '#3f6a58', tealLight: '#5b8468', sage: '#7b9872',
-  olive: '#4c6636', oliveLight: '#6f8748', mossPale: '#93a67e', mossHang: '#6f8a6c',
-  amber: '#b5742c', gold: '#cc9a40', rust: '#a5522b', russet: '#8a4a2a',
-  bark: '#46372b', barkDark: '#2d231c', barkWarm: '#5c4533', barkPale: '#86796a', snag: '#6c665c', snagPale: '#a39b88',
+  tealDeep: '#25464a', teal: '#2f5a58', tealMid: '#3f6f68', tealLight: '#57877a', sage: '#86a595',
+  olive: '#46604a', oliveLight: '#5f7c5a', mossPale: '#8fa189', mossHang: '#5f7a6c',
+  moss: '#476a5a', mossDeep: '#2f4a43', mossLight: '#628a74',
+  amber: '#8f6a44', gold: '#a48a58', rust: '#75503e', russet: '#664638',
+  bark: '#5c4e45', barkDark: '#443a34', barkWarm: '#6e5a4b', barkPale: '#948b7e', snag: '#67645e', snagPale: '#9c988c',
   shroomCyan: '#58e0cc', shroomBlue: '#5cc0f8', shroomAmber: '#ffae48', shroomStem: '#cfd8c4',
-  rune: '#6fd8f0', stone: '#77796f', stoneDark: '#53564f', stoneLight: '#9a9a8c',
+  rune: '#6fd8f0', stone: '#6c7478', stoneDark: '#474e54', stoneLight: '#939a9a', stoneWarm: '#7c7b74',
 } as const;
+
+/** canopy tier ramps (dark → light): teal, mossy olive, blue-deep */
+export const LEAF_RAMPS: readonly (readonly string[])[] = [
+  [WW.tealDeep, WW.teal, WW.tealMid, WW.tealLight],
+  ['#2b473d', '#365a49', '#466e56', '#5a8366'],
+  ['#23414c', '#2c5560', '#3b6b70', '#548583'],
+];
 
 export type GroundFn = (x: number, z: number) => number;
 /** true when a prop may stand at (x, z) without poking into the clear centre of a walkable tile */
@@ -130,24 +138,24 @@ export function whisperTree(solid: Sculpt, foliage: Sculpt, hang: Sculpt, at: V3
   const clumps: { x: number; y: number; z: number; cr: number; tier: number }[] = [];
   const a0 = r() * 6.283;
   for (let i = 0; i < nLow; i++) {
-    const a = a0 + (i / nLow) * Math.PI * 2 + rrange(r, -0.3, 0.3), ring = spread * rrange(r, 0.6, 0.84);
-    clumps.push({ x: tx + Math.cos(a) * ring, y: ty + H * rrange(r, 0.04, 0.13), z: tz + Math.sin(a) * ring, cr: spread * rrange(r, 0.5, 0.62), tier: 0 });
+    const a = a0 + (i / nLow) * Math.PI * 2 + rrange(r, -0.3, 0.3), ring = spread * rrange(r, 0.56, 0.76);
+    clumps.push({ x: tx + Math.cos(a) * ring, y: ty + H * rrange(r, 0.04, 0.12), z: tz + Math.sin(a) * ring, cr: spread * rrange(r, 0.58, 0.7), tier: 0 });
   }
   for (let i = 0; i < nMid; i++) {
-    const a = a0 + 0.9 + (i / nMid) * Math.PI * 2 + rrange(r, -0.3, 0.3), ring = spread * rrange(r, 0.28, 0.48);
-    clumps.push({ x: tx + Math.cos(a) * ring, y: ty + H * rrange(r, 0.2, 0.27), z: tz + Math.sin(a) * ring, cr: spread * rrange(r, 0.48, 0.58), tier: 1 });
+    const a = a0 + 0.9 + (i / nMid) * Math.PI * 2 + rrange(r, -0.3, 0.3), ring = spread * rrange(r, 0.26, 0.42);
+    clumps.push({ x: tx + Math.cos(a) * ring, y: ty + H * rrange(r, 0.19, 0.25), z: tz + Math.sin(a) * ring, cr: spread * rrange(r, 0.54, 0.64), tier: 1 });
   }
-  clumps.push({ x: tx, y: ty + H * (nMid ? 0.36 : 0.26), z: tz, cr: spread * 0.6, tier: 2 });
+  clumps.push({ x: tx, y: ty + H * (nMid ? 0.33 : 0.24), z: tz, cr: spread * 0.64, tier: 2 });
   const accentAt = o.accent ? Math.floor(r() * (clumps.length - 1)) : -1;
   clumps.forEach((c, i) => {
     if (c.tier < 2) solid.add(G.tube([[fork.x, fork.y, fork.z], [(fork.x + c.x) / 2, (fork.y + c.y) / 2 + 0.05, (fork.z + c.z) / 2], [c.x, c.y - c.cr * 0.2, c.z]], (t) => tr * 0.5 * (1 - t * 0.6), 5, 3), { color: bark, top: WW.barkPale, rough: 0.95 });
     const col = i === accentAt ? o.accent![0] : leaf[c.tier], top = i === accentAt ? o.accent![1] : leaf[c.tier + 1];
     const sd = r() * 90;
-    foliage.add(blob(c.cr, 2, sd, 0.72, 0.5), { pos: [c.x, c.y, c.z], color: col, top, rough: 0.92, zen: 0.5, ao: 0.4, vary: 0.05 });
+    foliage.add(blob(c.cr, 2, sd, 0.6, 0.36), { pos: [c.x, c.y, c.z], color: col, top, rough: 0.92, zen: 0.5, ao: 0.4, vary: 0.04 });
     const subs = H > 2.2 ? 3 : 2;
     for (let k = 0; k < subs; k++) {
-      const u = r() * 6.283, d = c.cr * rrange(r, 0.55, 0.7);
-      foliage.add(blob(c.cr * rrange(r, 0.46, 0.58), 1, sd + k * 7, 0.78, 0.45), { pos: [c.x + Math.cos(u) * d, c.y + c.cr * rrange(r, -0.12, 0.3), c.z + Math.sin(u) * d], color: col, top, rough: 0.92, zen: 0.5, ao: 0.3, vary: 0.05 });
+      const u = r() * 6.283, d = c.cr * rrange(r, 0.5, 0.66);
+      foliage.add(blob(c.cr * rrange(r, 0.5, 0.62), 2, sd + k * 7, 0.62, 0.36), { pos: [c.x + Math.cos(u) * d, c.y + c.cr * rrange(r, -0.08, 0.2), c.z + Math.sin(u) * d], color: col, top, rough: 0.92, zen: 0.5, ao: 0.3, vary: 0.04 });
     }
   });
   // ── hanging moss under the lower tier ──
@@ -228,8 +236,8 @@ export function stump(solid: Sculpt, foliage: Sculpt, at: V3, o: { r?: number; h
   if (!o.cut) for (let i = 0; i < 3; i++) { const a = 2.4 + i * 0.5; solid.add(G.cone(R * 0.22, R * rrange(r, 0.5, 0.9), 4), { pos: [ax + Math.cos(a) * R * 0.7, ay + h + R * 0.25, az + Math.sin(a) * R * 0.7], rot: [0, r() * 3, rrange(r, -0.15, 0.15)], color: WW.barkWarm, top: PAL.woodPale, flat: true, rough: 0.95 }); }
   roots(solid, at, R * 0.8, 5, R * 2.4, r, o.ground, o.clear, WW.bark);
   const ma = r() * 6.283;
-  foliage.add(blob(R * 0.75, 1, o.seed, 0.4, 0.4), { pos: [ax + Math.cos(ma) * R * 0.55, ay + h * 0.9, az + Math.sin(ma) * R * 0.55], color: PAL.mossDeep, top: PAL.moss, rough: 1, zen: 0.5, vary: 0.05 });
-  foliage.add(blob(R * 0.6, 1, o.seed + 3, 0.4, 0.4), { pos: [ax + Math.cos(ma + 2.6) * R * 1.1, ay + 0.04, az + Math.sin(ma + 2.6) * R * 1.1], color: PAL.mossDeep, top: PAL.moss, rough: 1, zen: 0.5, vary: 0.05 });
+  foliage.add(blob(R * 0.75, 1, o.seed, 0.4, 0.4), { pos: [ax + Math.cos(ma) * R * 0.55, ay + h * 0.9, az + Math.sin(ma) * R * 0.55], color: WW.mossDeep, top: WW.moss, rough: 1, zen: 0.5, vary: 0.05 });
+  foliage.add(blob(R * 0.6, 1, o.seed + 3, 0.4, 0.4), { pos: [ax + Math.cos(ma + 2.6) * R * 1.1, ay + 0.04, az + Math.sin(ma + 2.6) * R * 1.1], color: WW.mossDeep, top: WW.moss, rough: 1, zen: 0.5, vary: 0.05 });
 }
 
 /** Fallen, moss-backed log lying along `rotY`. */
@@ -247,7 +255,7 @@ export function fallenLog(solid: Sculpt, foliage: Sculpt, at: V3, rotY: number, 
   // snapped branch stubs
   for (let i = 0; i < 2; i++) { const x = rrange(r, -len * 0.3, len * 0.3), a = rrange(r, -1, 1); solid.add(G.cone(rad * 0.3, rad * 1.3, 5), { pos: [x, y + rad * 0.9 * Math.cos(a), rad * 0.9 * Math.sin(a)], rot: [a, 0, rrange(r, -0.3, 0.3)], color: WW.bark, top: WW.barkPale, rough: 0.95 }); }
   // moss saddle
-  for (let i = 0; i < 3; i++) { const x = -len * 0.32 + i * len * 0.3 + rrange(r, -0.06, 0.06); foliage.add(blob(rad * rrange(r, 0.9, 1.25), 1, seed + i * 5, 0.42, 0.45), { pos: [x, y + rad * 0.72, rrange(r, -0.03, 0.03)], color: PAL.mossDeep, top: PAL.moss, rough: 1, zen: 0.5, vary: 0.05 }); }
+  for (let i = 0; i < 3; i++) { const x = -len * 0.32 + i * len * 0.3 + rrange(r, -0.06, 0.06); foliage.add(blob(rad * rrange(r, 0.9, 1.25), 1, seed + i * 5, 0.42, 0.45), { pos: [x, y + rad * 0.72, rrange(r, -0.03, 0.03)], color: WW.mossDeep, top: WW.moss, rough: 1, zen: 0.5, vary: 0.05 }); }
   solid.pop(); foliage.pop();
 }
 
@@ -304,8 +312,8 @@ export function waystone(solid: Sculpt, foliage: Sculpt, at: V3, o: { h?: number
   solid.pop();
   solid.pop();
   // moss skirt and lichen cap
-  for (let i = 0; i < 3; i++) { const a = r() * 6.283; foliage.add(blob(w * rrange(r, 0.4, 0.55), 1, o.seed + i, 0.4, 0.4), { pos: [at[0] + Math.cos(a) * w * 0.45, at[1] + 0.03, at[2] + Math.sin(a) * d * 0.7], color: PAL.mossDeep, top: PAL.moss, rough: 1, zen: 0.5, vary: 0.05 }); }
-  foliage.add(blob(w * 0.34, 1, o.seed + 9, 0.35, 0.4), { pos: [at[0] - lean * h, at[1] + h - 0.07, at[2]], color: PAL.mossDeep, top: PAL.moss, rough: 1, zen: 0.5, vary: 0.05 });
+  for (let i = 0; i < 3; i++) { const a = r() * 6.283; foliage.add(blob(w * rrange(r, 0.4, 0.55), 1, o.seed + i, 0.4, 0.4), { pos: [at[0] + Math.cos(a) * w * 0.45, at[1] + 0.03, at[2] + Math.sin(a) * d * 0.7], color: WW.mossDeep, top: WW.moss, rough: 1, zen: 0.5, vary: 0.05 }); }
+  foliage.add(blob(w * 0.34, 1, o.seed + 9, 0.35, 0.4), { pos: [at[0] - lean * h, at[1] + h - 0.07, at[2]], color: WW.mossDeep, top: WW.moss, rough: 1, zen: 0.5, vary: 0.05 });
 }
 
 /** A mossy boulder group (blocked 'rock' tiles and dressing). */
@@ -317,6 +325,6 @@ export function boulder(solid: Sculpt, foliage: Sculpt, at: V3, size: number, se
     const w = sz * rrange(r, 0.95, 1.3), h = sz * rrange(r, 0.75, 1.1), dd = sz * rrange(r, 0.9, 1.2);
     const x = at[0] + Math.cos(a) * d, z = at[2] + Math.sin(a) * d;
     solid.add(G.stone(seed * 3 + i, w, h, dd, 2, 0.28), { pos: [x, at[1] + h * 0.3, z], rot: [0, r() * 6, 0], flat: true, color: rpick(r, [WW.stone, WW.stoneDark, PAL.stoneBlue]), top: WW.stoneLight, rough: 0.92, vary: 0.08, zen: 0.5, ao: 0.35 });
-    if (mossy) foliage.add(blob(sz * 0.42, 1, seed + i * 3, 0.38, 0.45), { pos: [x + rrange(r, -0.1, 0.1) * sz, at[1] + h * 0.74, z + rrange(r, -0.1, 0.1) * sz], color: PAL.mossDeep, top: PAL.moss, rough: 1, zen: 0.5, vary: 0.05 });
+    if (mossy) foliage.add(blob(sz * 0.42, 1, seed + i * 3, 0.38, 0.45), { pos: [x + rrange(r, -0.1, 0.1) * sz, at[1] + h * 0.74, z + rrange(r, -0.1, 0.1) * sz], color: WW.mossDeep, top: WW.moss, rough: 1, zen: 0.5, vary: 0.05 });
   }
 }

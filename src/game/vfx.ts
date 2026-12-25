@@ -76,7 +76,7 @@ export class Vfx {
   /** call on resize so sparks keep their apparent size */
   setViewport(heightPx: number, fovDeg: number): void { this.pMat.uniforms.uScale.value = heightPx / (2 * Math.tan((fovDeg * Math.PI) / 360)); }
 
-  tween(dur: number, fn: (k: number) => void): Promise<void> { return new Promise((done) => this.tweens.push({ t: 0, dur: Math.max(0.001, dur), fn, done })); }
+  tween(dur: number, fn: (k: number) => void): Promise<void> { return new Promise((done) => this.tweens.push({ t: 0, dur: Number.isFinite(dur) ? Math.max(0.001, dur) : 0.001, fn, done })); }
   wait(sec: number): Promise<void> { return this.tween(sec, () => {}); }
 
   sparks(pos: THREE.Vector3, o: SparkOpts = {}): void {
@@ -137,6 +137,7 @@ export class Vfx {
   }
   /** fly something from a to b; resolves on impact */
   projectile(kind: ProjectileKind, from: THREE.Vector3, to: THREE.Vector3, o: { speed?: number; arc?: number } = {}): Promise<void> {
+    if (!Number.isFinite(from.x + from.y + from.z)) from = to.clone().setY(to.y + 1);
     const dist = from.distanceTo(to), speed = o.speed ?? (kind === 'arrow' ? 17 : kind === 'javelin' ? 12 : 11), dur = Math.max(0.12, dist / speed) / this.speed;
     const arc = o.arc ?? (kind === 'arrow' ? 0.035 * dist : kind === 'javelin' ? 0.09 * dist : 0.02 * dist);
     const obj = new THREE.Group(); obj.renderOrder = 6;
@@ -187,8 +188,9 @@ export class Vfx {
   update(dtRaw: number, time: number): void {
     const dt = dtRaw * this.speed;
     for (let i = this.tweens.length - 1; i >= 0; i--) {
-      const tw = this.tweens[i]; tw.t += dt; const k = Math.min(1, tw.t / tw.dur); tw.fn(k);
-      if (k >= 1) { this.tweens.splice(i, 1); tw.done?.(); }
+      const tw = this.tweens[i]; tw.t += dt; const k = Math.min(1, tw.t / tw.dur);
+      try { tw.fn(k); } catch (e) { console.error('vfx tween', e); tw.t = tw.dur; }
+      if (tw.t >= tw.dur) { this.tweens.splice(this.tweens.indexOf(tw), 1); tw.done?.(); }
     }
     for (const e of this.emitters) e(dt, time);
     const P = this.pPos, V = this.pVel, D = this.pData;

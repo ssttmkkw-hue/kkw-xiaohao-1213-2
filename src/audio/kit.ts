@@ -52,10 +52,27 @@ function expEnv(t: number, a: number, d: number): number {
   return v < 0.012 ? 0.001 * (1 - v / 0.012) : 0;
 }
 
+/** Add one damped sine partial (same envelope as `expEnv`) using a two-multiply resonator — no per-sample sin/pow. */
 function addDamped(y: Float32Array, sr: number, f: number, amp: number, a: number, d: number): void {
-  const n = Math.min(y.length, Math.floor(sr * (a + d + 0.012)));
+  const na = Math.max(1, Math.floor(a * sr)), nd = Math.max(1, Math.floor(d * sr)), nr = Math.floor(0.012 * sr);
+  const n = Math.min(y.length, na + nd + nr);
   const w = (2 * Math.PI * f) / sr;
-  for (let i = 0; i < n; i++) y[i] += amp * Math.sin(w * i) * expEnv(i / sr, a, d);
+  const c2 = 2 * Math.cos(w);
+  let s1 = 0, s2 = -Math.sin(w); // s[n] = sin(w n)
+  const k = Math.pow(10, -3 / nd);
+  let e = 1;
+  for (let i = 0; i < n; i++) {
+    let env: number;
+    if (i < na) env = i / na;
+    else if (i < na + nd) {
+      env = e;
+      e *= k;
+    } else env = 0.001 * (1 - (i - na - nd) / nr);
+    y[i] += amp * s1 * env;
+    const s0 = c2 * s1 - s2;
+    s2 = s1;
+    s1 = s0;
+  }
 }
 
 export const hz = (midi: number): number => 440 * Math.pow(2, (midi - 69) / 12);

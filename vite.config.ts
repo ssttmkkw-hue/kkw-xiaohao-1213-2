@@ -6,7 +6,7 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 2500,
     rollupOptions: {
-      input: { main: 'index.html', preview: 'preview.html' },
+      input: { main: 'index.html' },
     },
   },
   server: { host: '127.0.0.1' },

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tabletop Realms — interface workbench</title>
+    <style>
+      :root { color-scheme: dark; }
+      html, body { margin: 0; height: 100%; background: #0b0705; overflow: hidden; }
+      /* stands in for the WebGL canvas: a real screenshot of the tabletop */
+      #scene { position: fixed; inset: 0; background: #0b0705 url('./ui-bg.png') center / cover no-repeat; }
+      #scene.dark { filter: brightness(0.45) saturate(0.8); }
+      #scene.bright { filter: brightness(1.5) saturate(1.1); }
+      #nav { position: fixed; left: 50%; top: 0; transform: translateX(-50%); z-index: 100; display: none; flex-wrap: wrap; gap: 3px; max-width: 96vw; padding: 4px 6px; background: #000c; border-radius: 0 0 6px 6px; }
+      #nav.on { display: flex; }
+      #nav a { color: #eadfc8; font: 11px/1.6 ui-monospace, Menlo, Consolas, monospace; text-decoration: none; padding: 0 6px; border: 1px solid #5b4a33; border-radius: 3px; }
+      #nav a:hover, #nav a.cur { border-color: #f1d994; color: #fff; }
+    </style>
+  </head>
+  <body>
+    <div id="scene"></div>
+    <div id="nav"></div>
+    <script type="module" src="/src/dev/uiDemo.ts"></script>
+  </body>
+</html>

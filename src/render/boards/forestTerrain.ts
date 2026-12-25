@@ -42,7 +42,16 @@ export function installForest(ctx: BoardContext): ForestInfo {
     return d;
   };
   ctx.heightAt = (wx: number, wz: number): number => {
-    let h = base(wx, wz);
+    // a second, finer warp so banks, the road and terrace feet wander off the grid
+    let h = base(wx + (fbm(wx * 1.5 + 3, wz * 1.5 + 8, 4, 2) - 0.5) * 0.2, wz + (fbm(wx * 1.5 + 14, wz * 1.5 + 1, 6, 2) - 0.5) * 0.2);
+    // the ford: gravel bars at the tile centres, darker runnels between them
+    if (h < -0.15) {
+      const t = ctx.tileAt(wx, wz);
+      if (ctx.inBounds(t.x, t.y) && ctx.kind(t.x, t.y) === 'shallows') {
+        const d = Math.hypot(wx - ctx.wx(t.x), wz - ctx.wz(t.y));
+        h -= smooth(0.3, 0.5, d) * smooth(0.35, 0.65, fbm(wx * 1.7 + 5, wz * 1.7 + 2, 8, 2)) * 0.16;
+      }
+    }
     const d = inside(wx + W / 2, wz + H / 2);
     if (d > 0) {
       const peak = 0.95 + 0.8 * Math.exp(-(((wx + 1) / 3.4) ** 2)) + (fbm(wx * 0.9 + 3, wz * 0.9, 9, 3) - 0.5) * 0.5;
@@ -73,9 +82,9 @@ export function installForest(ctx: BoardContext): ForestInfo {
 }
 
 const C = {
-  forest: rgb(PAL.forestFloor), forestD: rgb(PAL.forestDark), moss: rgb(PAL.moss), mossD: rgb(PAL.mossDeep), litter: rgb(PAL.leafLitter), litterD: rgb('#59492c'),
-  dirt: rgb(PAL.dirt), dirtD: rgb(PAL.dirtDark), dirtL: rgb(PAL.dirtLight), mud: rgb(PAL.mud), sand: rgb(PAL.sand),
-  stone: rgb(WW.stone), stoneD: rgb(WW.stoneDark), stoneL: rgb(WW.stoneLight), bed: rgb('#4f5a4a'), bedD: rgb('#2c3a38'), teal: rgb('#3c5c48'),
+  forest: rgb('#55705f'), forestD: rgb('#3b544e'), moss: rgb('#5d8470'), mossD: rgb('#416255'), litter: rgb('#84704c'), litterD: rgb('#5e5440'),
+  dirt: rgb('#8f7a60'), dirtD: rgb('#6c5a48'), dirtL: rgb('#ad987a'), mud: rgb(PAL.mud), sand: rgb('#b9ad8e'),
+  stone: rgb(WW.stone), stoneD: rgb(WW.stoneDark), stoneL: rgb(WW.stoneLight), bed: rgb('#56645a'), bedD: rgb('#2f4142'), teal: rgb('#3c5c48'),
 };
 
 function kindColor(kind: TerrainKind, n: number, n2: number): RGB {
@@ -122,7 +131,7 @@ export function forestGround(ctx: BoardContext, info: ForestInfo, res = 6): THRE
       soft /= 4;
       // drifts of fallen leaves, thickest under the trees
       const prox = info.treeProx(wx, wz);
-      const lit = smooth(0.48, 0.72, fbm(wx * 1.4 + 40, wz * 1.4 + 11, 2, 3)) * (0.2 + 0.6 * prox) * soft;
+      const lit = smooth(0.44, 0.68, fbm(wx * 1.4 + 40, wz * 1.4 + 11, 2, 3)) * (0.3 + 0.6 * prox) * soft;
       c = mix(c, mix(C.litterD, C.litter, n2), lit);
       // the Mossy Hollow is carpeted
       if (hollow) { const hx = wx + W / 2, hz = wz + H / 2; const m = smooth(0, 0.8, Math.min(hx - hollow.x, hollow.x + hollow.w - hx, hz - hollow.y, hollow.y + hollow.h - hz)); c = mix(c, mix(C.mossD, C.moss, 0.3 + n2 * 0.6), m * 0.5 * soft); }
@@ -152,7 +161,7 @@ export function forestGround(ctx: BoardContext, info: ForestInfo, res = 6): THRE
   return mesh;
 }
 
-const STONES = [WW.stone, WW.stoneDark, PAL.stoneBlue, PAL.stoneMoss, WW.stone];
+const STONES = [WW.stone, WW.stoneDark, PAL.stoneBlue, WW.stoneWarm, WW.stone];
 
 /** Stacked faceted stone along every terrace edge and around the hill; low ledges around the knoll. */
 export function cliffs(ctx: BoardContext, info: ForestInfo, solid: Sculpt, foliage: Sculpt, hang: Sculpt): void {
@@ -184,9 +193,9 @@ export function cliffs(ctx: BoardContext, info: ForestInfo, solid: Sculpt, folia
       if (Ht < 0.12) continue;
       const uAt = (target: number) => { for (let u = 0.5; u > -0.6; u -= 0.03) if (ctx.heightAt(px + nxn * u, pz + nzn * u) >= target) return u; return -0.6; };
       if (rim) {
-        const u = uAt(hLow + Ht * 0.5) + 0.05, sx = px + nxn * u, sz = pz + nzn * u;
+        const u = Math.max(-0.1, Math.min(0.1, uAt(hLow + Ht * 0.5))), sx = px + nxn * u, sz = pz + nzn * u;
         if (!info.clear(sx, sz, 0.4)) continue;
-        solid.add(G.stone(seed++, rrange(r, 0.3, 0.46), 0.26, rrange(r, 0.26, 0.34), 1, 0.2), { pos: [sx, hLow + Ht * 0.42, sz], rot: [rrange(r, -0.1, 0.1), Math.atan2(-ez, ex) + rrange(r, -0.3, 0.3), 0], flat: true, color: rpick(r, STONES), top: PAL.moss, rough: 0.92, zen: 0.5, ao: 0.3, vary: 0.08 });
+        solid.add(G.stone(seed++, rrange(r, 0.3, 0.44), 0.24, rrange(r, 0.2, 0.26), 1, 0.2), { pos: [sx, hLow + Ht * 0.42, sz], rot: [rrange(r, -0.1, 0.1), Math.atan2(-ez, ex) + rrange(r, -0.3, 0.3), 0], flat: true, color: rpick(r, STONES), top: r() < 0.35 ? WW.moss : WW.stoneLight, rough: 0.92, zen: 0.5, ao: 0.3, vary: 0.08 });
         continue;
       }
       const courses = Math.max(1, Math.round(Ht / (hill ? 0.44 : 0.34)));
@@ -195,28 +204,29 @@ export function cliffs(ctx: BoardContext, info: ForestInfo, solid: Sculpt, folia
         const bond = (c % 2 ? 0.14 : -0.02) + rrange(r, -0.04, 0.04);
         const qx = px + ex * bond, qz = pz + ez * bond;
         const fy = hLow + (c + 0.5) * ch;
-        const u = Math.min(0.42, uAt(fy) + (hill ? 0.07 : 0.06));
-        const big = hill ? 1.3 : 1;
-        const w = rrange(r, 0.4, 0.52) * big, d = rrange(r, 0.32, 0.42) * big, hh = ch * 1.3;
+        // the face leans back course by course; its foot never comes nearer than ~0.4 to the low tile's centre
+        const big = hill ? 1.25 : 1;
+        const w = rrange(r, 0.4, 0.52) * big, d = rrange(r, 0.26, 0.34) * big, hh = ch * 1.3;
+        const u = Math.max(-0.3, Math.min(0.1 - d / 2 + (hill ? 0.06 : 0), uAt(fy) - d * 0.25));
         const top = c === courses - 1;
         solid.add(G.stone(seed++, w, hh, d, hill ? 2 : 1, 0.2), {
           pos: [qx + nxn * u, fy - hh * 0.07, qz + nzn * u], rot: [rrange(r, -0.08, 0.08), Math.atan2(-ez, ex) + rrange(r, -0.22, 0.22), rrange(r, -0.06, 0.06)], flat: true,
-          color: rpick(r, STONES), top: top ? PAL.moss : WW.stoneLight, rough: 0.92, zen: 0.5, ao: 0.3, vary: 0.08,
+          color: rpick(r, STONES), top: top && r() < 0.5 ? WW.moss : WW.stoneLight, rough: 0.92, zen: 0.5, ao: 0.3, vary: 0.08,
         });
       }
       // dressing: moss lip, hanging strands, a root spilling over the face, mushrooms at the foot
       const uTop = uAt(hHigh - 0.04);
-      if (r() < 0.6) foliage.add(blob(rrange(r, 0.16, 0.24), 1, seed++, 0.4, 0.45), { pos: [px + nxn * (uTop + 0.02), hHigh + 0.0, pz + nzn * (uTop + 0.02)], color: PAL.mossDeep, top: PAL.moss, rough: 1, zen: 0.5, vary: 0.05 });
+      if (r() < 0.6) foliage.add(blob(rrange(r, 0.16, 0.24), 1, seed++, 0.4, 0.45), { pos: [px + nxn * (uTop + 0.02), hHigh + 0.0, pz + nzn * (uTop + 0.02)], color: WW.mossDeep, top: WW.moss, rough: 1, zen: 0.5, vary: 0.05 });
       if (r() < 0.7) hang.add(strand(rrange(r, 0.16, 0.34) * (hill ? 1.6 : 1), 0.05, 0.03, seed++), { pos: [px + nxn * (uTop + 0.17), hHigh - 0.03, pz + nzn * (uTop + 0.17)], rot: [0, Math.atan2(nxn, nzn), 0], color: WW.mossPale, top: WW.mossHang, rough: 0.95, zen: 0.3, vary: 0.08 });
       if (r() < (hill ? 0.5 : 0.35)) {
-        const uB = uAt(hLow + 0.05) + 0.2, bx = px + nxn * uB + ex * 0.1, bz = pz + nzn * uB + ez * 0.1;
+        const uB = Math.min(0.14, uAt(hLow + 0.05) + 0.1), bx = px + nxn * uB + ex * 0.1, bz = pz + nzn * uB + ez * 0.1;
         if (info.clear(bx, bz, 0.42)) {
-          const uM = uAt(hLow + Ht * 0.5) + (hill ? 0.3 : 0.2);
+          const uM = Math.min(0.1, uAt(hLow + Ht * 0.5) + 0.08);
           solid.add(G.tube([[px - nxn * 0.05 + nxn * uTop, hHigh + 0.02, pz - nzn * 0.05 + nzn * uTop], [px + nxn * (uTop + 0.16), hHigh - 0.02, pz + nzn * (uTop + 0.16)], [px + nxn * uM + ex * 0.06, hLow + Ht * 0.45, pz + nzn * uM + ez * 0.06], [bx, hLow - 0.03, bz]], (t) => 0.04 * (1.1 - t * 0.7), 5, 4), { color: WW.bark, top: WW.barkPale, rough: 0.95, vary: 0.1 });
         }
       }
       if (r() < 0.22) {
-        const uB = uAt(hLow + 0.04) + 0.14, bx = px + nxn * uB, bz = pz + nzn * uB;
+        const uB = Math.min(0.1, uAt(hLow + 0.04) + 0.08), bx = px + nxn * uB, bz = pz + nzn * uB;
         if (info.clear(bx, bz, 0.4)) shrooms(solid, [bx, ctx.heightAt(bx, bz), bz], seed++, r() < 0.7 ? WW.shroomCyan : WW.shroomAmber, 4, 1, 1.5, (a, b) => ctx.heightAt(a, b));
       }
     }
@@ -252,16 +262,15 @@ export function stairs(ctx: BoardContext, info: ForestInfo, solid: Sculpt, folia
   for (let i = 0; i < 3; i++) tread(zN - i * d, zN - (i + 1) * d, 0.2);
   // flanking boulders stepping up with the stair + moss
   for (const sx of [-1, 1]) {
-    const bx = sx < 0 ? xl - 0.16 : xr + 0.16;
+    const bx = sx < 0 ? xl - 0.02 : xr + 0.02;
     for (let i = 0; i < 5; i++) {
-      const z = zS - 0.05 - i * 0.36 + rrange(r, -0.05, 0.05), x = bx + sx * rrange(r, 0, 0.1);
-      if (!info.clear(x, z, 0.4)) continue;
-      const hgt = ctx.heightAt(x, z), sz = rrange(r, 0.3, 0.42);
-      solid.add(G.stone(seed++, sz, sz * rrange(r, 0.8, 1.1), sz * rrange(r, 0.9, 1.2), 2, 0.24), { pos: [x, hgt + sz * 0.22, z], rot: [0, r() * 6, 0], flat: true, color: rpick(r, STONES), top: PAL.moss, rough: 0.92, zen: 0.5, ao: 0.35, vary: 0.08 });
-      if (i % 2 === 0) foliage.add(blob(sz * 0.4, 1, seed++, 0.4, 0.4), { pos: [x - sx * 0.02, hgt + sz * 0.62, z], color: PAL.mossDeep, top: PAL.moss, rough: 1, zen: 0.5, vary: 0.05 });
+      const z = zc + 0.36 - i * 0.26 + rrange(r, -0.04, 0.04), x = bx + sx * rrange(r, 0, 0.04);
+      const hgt = ctx.heightAt(x, z), sz = rrange(r, 0.2, 0.27);
+      solid.add(G.stone(seed++, sz, sz * rrange(r, 0.8, 1.1), sz * rrange(r, 0.9, 1.2), 2, 0.24), { pos: [x, hgt + sz * 0.22, z], rot: [0, r() * 6, 0], flat: true, color: rpick(r, STONES), top: WW.stoneLight, rough: 0.92, zen: 0.5, ao: 0.35, vary: 0.08 });
+      if (i % 2 === 0) foliage.add(blob(sz * 0.4, 1, seed++, 0.4, 0.4), { pos: [x - sx * 0.02, hgt + sz * 0.62, z], color: WW.mossDeep, top: WW.moss, rough: 1, zen: 0.5, vary: 0.05 });
     }
     // waystones marking the foot of the stair
-    const wz = zS + 0.2, wx = bx + sx * 0.02;
+    const wz = zc + 0.52, wx = bx + sx * 0.03;
     waystone(solid, foliage, [wx, ctx.heightAt(wx, wz), wz], { h: 0.78, w: 0.26, seed: 50 + sx, rotY: sx * -0.15, glyph: sx < 0 ? 0 : 1, lean: sx * 0.07 });
   }
 }
@@ -278,7 +287,7 @@ export function flagstones(ctx: BoardContext, solid: Sculpt, foliage: Sculpt): v
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
       const w = 0.5 + (i ? -sx : sx), d = 0.5 + (j ? -sz : sz);
       const px = cx + (i ? 0.25 + sx / 2 : -0.25 + sx / 2), pz = cz + (j ? 0.25 + sz / 2 : -0.25 + sz / 2);
-      if (r() < 0.07) { foliage.add(blob(0.17, 1, seed++, 0.3, 0.4), { pos: [px, ctx.heightAt(px, pz) - 0.01, pz], color: PAL.mossDeep, top: PAL.moss, rough: 1, zen: 0.5 }); continue; }
+      if (r() < 0.07) { foliage.add(blob(0.17, 1, seed++, 0.3, 0.4), { pos: [px, ctx.heightAt(px, pz) - 0.01, pz], color: WW.mossDeep, top: WW.moss, rough: 1, zen: 0.5 }); continue; }
       const top = Math.max(ctx.heightAt(px, pz), ctx.heightAt(cx, cz)) + 0.012;
       solid.add(jitter(G.rbox(w - 0.03, 0.08, d - 0.03, 0.02, 1), 0.012, seed++, 4), { pos: [px, top - 0.04, pz], rot: [rrange(r, -0.012, 0.012), rrange(r, -0.04, 0.04), rrange(r, -0.012, 0.012)], flat: true, color: rpick(r, cols), rough: 0.86, zen: 0.5, ao: 0.2, vary: 0.1 });
     }
@@ -296,7 +305,7 @@ export function roadStones(ctx: BoardContext, solid: Sculpt): void {
       const px = ctx.wx(x) + rrange(r, -0.45, 0.45), pz = ctx.wz(y) + rrange(r, -0.45, 0.45);
       const t = ctx.tileAt(px, pz); if (ctx.kind(t.x, t.y) !== 'path') continue;
       const w = rrange(r, 0.2, 0.4);
-      solid.add(G.stone(seed++, w, 0.07, w * rrange(r, 0.7, 1.1), 1, 0.14), { pos: [px, ctx.heightAt(px, pz) - 0.008, pz], rot: [0, r() * 6, 0], flat: true, color: rpick(r, [WW.stone, PAL.stoneWarm, WW.stoneDark, PAL.stoneMoss]), rough: 0.88, zen: 0.45, vary: 0.1 });
+      solid.add(G.stone(seed++, w, 0.07, w * rrange(r, 0.7, 1.1), 1, 0.14), { pos: [px, ctx.heightAt(px, pz) - 0.008, pz], rot: [0, r() * 6, 0], flat: true, color: rpick(r, [WW.stone, WW.stoneWarm, WW.stoneDark, WW.stoneLight]), rough: 0.88, zen: 0.45, vary: 0.1 });
     }
   }
 }
@@ -334,27 +343,24 @@ export function logBridge(ctx: BoardContext, solid: Sculpt, foliage: Sculpt): vo
     if (sx > 0) posts.push([px, deckTop + ph - 0.05, pz]);
   }
   if (posts.length === 2) solid.add(G.tube([posts[0], [posts[0][0] + 0.02, posts[0][1] - 0.12, 0], posts[1]], 0.014, 5, 6), { color: PAL.linen, rough: 0.95, vary: 0.06 });
-  for (let i = 0; i < 3; i++) foliage.add(blob(rrange(r, 0.08, 0.12), 1, 70 + i, 0.4, 0.4), { pos: [rpick(r, [-0.33, 0.33]), deckTop - 0.03, rrange(r, -0.8, 0.8)], color: PAL.mossDeep, top: PAL.moss, rough: 1, zen: 0.5 });
+  for (let i = 0; i < 3; i++) foliage.add(blob(rrange(r, 0.08, 0.12), 1, 70 + i, 0.4, 0.4), { pos: [rpick(r, [-0.33, 0.33]), deckTop - 0.03, rrange(r, -0.8, 0.8)], color: WW.mossDeep, top: WW.moss, rough: 1, zen: 0.5 });
   solid.pop(); foliage.pop();
   // footing stones on both banks
   for (const sz of [-1, 1]) for (let i = 0; i < 3; i++) {
     const px = cx + (i - 1) * 0.42 + rrange(r, -0.05, 0.05), pz = cz + sz * (half + 0.02);
-    solid.add(G.stone(90 + i + sz, 0.34, 0.16, 0.26, 1, 0.16), { pos: [px, Math.max(ctx.heightAt(px, pz), -0.1) + 0.0, pz], rot: [0, r() * 6, 0], flat: true, color: rpick(r, STONES), top: PAL.moss, rough: 0.9, zen: 0.5, vary: 0.08 });
+    solid.add(G.stone(90 + i + sz, 0.34, 0.16, 0.26, 1, 0.16), { pos: [px, Math.max(ctx.heightAt(px, pz), -0.1) + 0.0, pz], rot: [0, r() * 6, 0], flat: true, color: rpick(r, STONES), top: WW.stoneLight, rough: 0.9, zen: 0.5, vary: 0.08 });
   }
 }
 
-/** frond with paired leaflets (rachis rises along +y and arches over towards +z) */
+/** an arching, creased, saw-edged frond (rises along +y and bows over towards +z) */
 function frond(len: number, width: number, curl: number): THREE.BufferGeometry {
   const pos: number[] = [], idx: number[] = [];
   const n = 6;
-  const P = (t: number): [number, number] => [len * (t - 0.3 * t * t * t), curl * len * t * t];
-  for (let i = 0; i < n; i++) {
-    const t0 = i / n, t1 = (i + 0.92) / n, tm = (t0 + t1) / 2;
-    const [y0, z0] = P(t0), [y1, z1] = P(t1), [ym, zm] = P(tm);
-    const w = width * 0.5 * Math.sin(Math.PI * (0.12 + 0.88 * tm) * 0.92);
-    const b = pos.length / 3;
-    pos.push(0, y0, z0, 0, y1, z1, -w, ym + w * 0.15, zm + w * 0.3, w, ym + w * 0.15, zm + w * 0.3);
-    idx.push(b, b + 1, b + 2, b, b + 3, b + 1);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, y = len * (t - 0.3 * t * t * t), z = curl * len * t * t;
+    const w = width * 0.5 * Math.sin(Math.PI * Math.pow(0.08 + 0.92 * t, 0.8)) * (i % 2 ? 1 : 0.66);
+    pos.push(-w, y - w * 0.3, z - w * 0.12, 0, y, z, w, y - w * 0.3, z - w * 0.12);
+    if (i < n) { const b = i * 3; idx.push(b, b + 1, b + 3, b + 1, b + 4, b + 3, b + 1, b + 2, b + 4, b + 2, b + 5, b + 4); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -368,14 +374,14 @@ export function ferns(ctx: BoardContext, info: ForestInfo, count = 380): THREE.I
   const n = Math.round(count * ctx.stage.quality.density);
   const tuft = new Sculpt(6);
   const tr = mulberry32(19);
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + tr() * 0.5;
-    tuft.add(frond(rrange(tr, 0.2, 0.3), rrange(tr, 0.1, 0.14), rrange(tr, 0.55, 1.0)), { pos: [Math.cos(a) * 0.015, 0, Math.sin(a) * 0.015], rot: [0, -a + Math.PI / 2, 0], color: '#8f8f8f', top: '#ffffff', rough: 0.9, zen: 0, vary: 0.05 });
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 4 + tr() * 0.5, inner = i >= 5;
+    tuft.add(frond(rrange(tr, 0.22, 0.3) * (inner ? 0.8 : 1), rrange(tr, 0.075, 0.1), inner ? rrange(tr, 0.3, 0.5) : rrange(tr, 0.75, 1.15)), { pos: [Math.cos(a) * 0.015, 0, Math.sin(a) * 0.015], rot: [0, -a + Math.PI / 2, 0], color: '#7c7c7c', top: '#ffffff', rough: 0.9, zen: 0, vary: 0.04 });
   }
   const geo = tuft.build();
   { const nrm = geo.attributes.normal as THREE.BufferAttribute; for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, nrm.getX(i) * 0.3, 1, nrm.getZ(i) * 0.3); }
   const mesh = new THREE.InstancedMesh(geo, painted({ wind: 0.16, doubleSide: true, grain: 0.1, noFlip: true }), n);
-  const cols = [PAL.leaf, WW.olive, WW.tealMid, WW.oliveLight, PAL.leafDark, WW.tealLight].map((c) => new THREE.Color(c));
+  const cols = [WW.mossLight, WW.oliveLight, WW.tealMid, WW.moss, WW.olive, WW.tealLight].map((c) => new THREE.Color(c));
   const r = mulberry32(2718);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const ok = new Set<TerrainKind>(['ground', 'tree', 'rock', 'rough', 'garden']);
@@ -390,7 +396,7 @@ export function ferns(ctx: BoardContext, info: ForestInfo, count = 380): THREE.I
     const want = Math.max(info.treeProx(wx, wz), kind === 'rock' ? 0.8 : 0, bank) * 0.85 + 0.1;
     if (r() > want) continue;
     p.set(wx, h - 0.01, wz); q.setFromAxisAngle(up, r() * Math.PI * 2);
-    const s = rrange(r, 0.75, 1.5);
+    const s = rrange(r, 0.6, 1.15);
     sc.set(s, s * rrange(r, 0.8, 1.15), s);
     mesh.setMatrixAt(k, m4.compose(p, q, sc));
     mesh.setColorAt(k, cols[Math.floor(r() * cols.length)].clone().multiplyScalar(rrange(r, 0.85, 1.1)));

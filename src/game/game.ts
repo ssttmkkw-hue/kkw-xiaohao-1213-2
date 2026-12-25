@@ -12,8 +12,9 @@ import { buildTable, type TableView } from '../render/table/table';
 import { createMini, type Mini } from '../render/minis';
 import { createDiceTray, DiceSystem, preloadDice, type DiceStyle, type DiceTrayInfo, type DieRequest } from '../render/dice';
 import { AudioEngine, type AmbiencePreset, type MusicTrack, type SfxName } from '../audio';
-import { createUi } from '../ui';
 import type { DiceView, GameUi, UiHandlers } from '../ui/api';
+
+export type UiFactory = (parent: HTMLElement, handlers: UiHandlers, settings: Settings) => GameUi;
 import { SettingsStore, type Settings } from './settings';
 import { CameraRig, type CameraModeName } from './camera';
 import { TileOverlay } from './overlay';
@@ -24,6 +25,7 @@ import { portraitOf } from './portrait';
 import { clearSave, describeSave, latestSave, peekSave, readSave, writeSave, type SaveMeta } from './save';
 import { buildHud, buildSummary } from './hud';
 import { Input } from './input';
+import { HeroCards } from './cards';
 
 export const VERSION = '0.1.0';
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -47,6 +49,7 @@ export class Game {
   readonly h: UiHandlers;
   readonly input: Input;
   table!: TableView;
+  cards!: HeroCards;
   tray!: DiceTrayInfo;
   dice!: DiceSystem;
   board: BoardView | null = null;
@@ -77,16 +80,21 @@ export class Game {
   private last = 0; private frames = 0; private fpsT = 0; fps = 0; frameMs = 0;
   private lastSpoken = '';
   private titleSpin = 0;
+  /** automation: stop drawing so a headless browser can capture the last frame */
+  renderEnabled = true;
+  /** how much faster the presentation runs while fast-forwarding (Space during an action) */
+  fastFactor = 4;
 
-  constructor(readonly host: HTMLElement, canvas: HTMLCanvasElement) {
+  constructor(readonly host: HTMLElement, canvas: HTMLCanvasElement, makeUi: UiFactory) {
     this.stage = new Stage(canvas);
+    this.stage.renderer.info.autoReset = false;
     this.rig = new CameraRig(this.stage, canvas);
     this.worldui = new WorldUi(host, this.rig);
     this.fadeEl = document.createElement('div');
     this.fadeEl.style.cssText = 'position:absolute;inset:0;background:#070504;opacity:1;pointer-events:none;transition:opacity .6s ease;z-index:6';
     host.appendChild(this.fadeEl);
     this.h = this.handlers();
-    this.ui = createUi(host, this.h, this.settings.value);
+    this.ui = makeUi(host, this.h, this.settings.value);
     this.presenter = new Presenter(this);
     this.input = new Input(this, canvas);
     this.stage.scene.add(this.unitLayer, this.overlay.mesh, this.vfx.group);
@@ -118,7 +126,9 @@ export class Game {
     await step(0.6, 'Raising Lanternbrook…');
     await this.transitionToBoard(this.state.boardId, true, 'title');
     await step(0.85, 'Lighting the candles…');
-    for (const id of HERO_IDS) portraitOf(this.stage, this.content.units[id].model);
+    const ACCENT: Record<string, string> = { knight: '#b8862c', mage: '#4a5fb8', ranger: '#4f8a4a', cleric: '#8a7ac0' };
+    this.cards = new HeroCards(this.table.cardRow); this.table.group.add(this.cards.group);
+    this.cards.set(HERO_IDS.map((id) => { const d = this.content.units[id]; return { id, name: d.name, role: d.title, portrait: portraitOf(this.stage, d.model), accent: ACCENT[id] ?? '#b8862c' }; }));
     this.applySettings(this.settings.value);
     this.resize();
     await step(1, 'Ready');
@@ -255,7 +265,8 @@ export class Game {
     const board = buildBoard(def, this.stage); this.board = board;
     this.stage.scene.add(board.group);
     const rt = this.state.boards[boardId];
-    for (const [id, o] of board.objects) { const s = rt?.objects[id]?.state; if (s !== undefined) o.setState(s, false); }
+    this.shownObj.clear();
+    for (const [id, o] of board.objects) { const s = rt?.objects[id]?.state; if (s !== undefined) { const v = this.visualState(id, s); this.shownObj.set(id, v); o.setState(v, false); } }
     for (const [id, r] of board.regions) if (rt?.revealed.includes(id) && !r.revealed) r.reveal(false);
     this.refreshObjectVisibility();
     this.overlay.setBoard(board);
@@ -352,7 +363,7 @@ export class Game {
       await this.presenter.play(r.events);
       save = (await this.pump()) || save;
     } finally {
-      this.busy = false; this.fast = false; this.refreshObjectVisibility();
+      this.busy = false; this.fast = false; this.refreshObjectVisibility(); this.syncObjectLooks();
       const u = this.state.combat ? currentUnit(this.state) : undefined;
       if (u && u.team === 'heroes' && u.controller === 'player') this.selectedId = u.id;
       if (save && this.state.mode !== 'ended') writeSave('auto', this.state, this.meta());
@@ -361,6 +372,18 @@ export class Game {
     }
     return true;
   }
+  private shownObj = new Map<string, string>();
+  /** what an object should look like: usually its state; the Lantern burns a cold, restless blue until its warden is at peace */
+  visualState(objectId: string, state: string): string {
+    const def = this.boardDef().objects.find((o) => o.id === objectId);
+    if (def?.kind === 'pedestal' && state === 'lantern' && !this.state.flags.sentinelResolved) return 'restless';
+    return state;
+  }
+  showObjectState(objectId: string, state: string, animate: boolean): void {
+    const v = this.visualState(objectId, state); if (this.shownObj.get(objectId) === v) return;
+    this.shownObj.set(objectId, v); this.board?.objects.get(objectId)?.setState(v, animate);
+  }
+  private syncObjectLooks(): void { const rt = this.state.boards[this.state.boardId]; if (!rt || !this.board) return; for (const id of this.board.objects.keys()) { const st = rt.objects[id]?.state; if (st !== undefined) this.showObjectState(id, st, true); } }
   /** run enemy and companion turns until a player-controlled hero is up */
   private async pump(): Promise<boolean> {
     let guard = 0, save = false;
@@ -469,7 +492,7 @@ export class Game {
       selectHero(id) {
         const u = g.state.units[id]; if (!u) return;
         g.inspectId = null; g.rig.focus(g.minis.get(id)?.position ?? new THREE.Vector3(), true);
-        if (g.state.mode === 'explore' && !u.downed && (g.state.controlMode === 'full' || id === g.state.playerHeroId)) { g.selectedId = id; g.sfx('select'); void g.minis.get(id)?.play('select'); }
+        if (g.state.mode === 'explore' && !u.downed && (g.state.controlMode === 'full' || id === g.state.playerHeroId)) { g.selectedId = id; g.sfx('select'); void g.minis.get(id)?.play('select'); g.presenter.say(id, 'select', 0.3); }
         g.input.refresh(); g.hud();
       },
       armAbility(id) { g.arm(id ? { kind: 'ability', id } : null); },
@@ -479,7 +502,7 @@ export class Game {
       dismissInteraction() { g.prompt = null; g.hud(); },
       advanceDialogue() { if (g.state.mode === 'dialogue') void g.act({ type: 'dialogueAdvance' }); },
       choose(index) { if (g.state.mode === 'choice') void g.act({ type: 'choose', index, unitId: g.state.units[g.leaderId()] ? g.leaderId() : undefined }); },
-      setOrder(unitId, order) { const r = dispatch(g.content, g.state, { type: 'setOrder', unitId, order }); if (r.ok) { g.rev++; g.sfx('ui_click'); } g.hud(); },
+      setOrder(unitId, order) { const tgt = order === 'focus' && g.inspectId && g.state.units[g.inspectId]?.team === 'enemies' ? g.inspectId : undefined; const r = dispatch(g.content, g.state, { type: 'setOrder', unitId, order, focusTargetId: tgt }); if (r.ok) { g.rev++; g.sfx('ui_click'); } g.hud(); },
       setControl(mode, heroId) { const r = dispatch(g.content, g.state, { type: 'setControl', mode, heroId }); if (r.ok) { g.rev++; g.selectedId = g.state.playerHeroId; if (!g.busy) { g.busy = true; void g.pump().then(() => { g.busy = false; g.input.refresh(); g.hud(); }); } } else g.ui.toast(r.error, 'warn'); g.hud(); },
       setCameraMode(mode) { g.setCameraMode(mode); },
       focusUnit(id) { const m = g.minis.get(id); if (m) g.rig.focus(m.position, true); if (g.state.units[id] && g.state.units[id].team !== 'heroes') { g.inspectId = id; g.hud(); } },
@@ -513,6 +536,7 @@ export class Game {
     this.rig.setMode(mode, mode === 'tabletop' ? undefined : m?.position);
     this.sfx('card_slide'); this.hud();
   }
+  fastForward(): void { if (this.busy) this.fast = true; }
   skip(): void {
     if (this.diceAwait) { this.diceAwait.throwNow(); return; }
     if (this.rig.inShot && !this.diceShot) this.rig.endShot();
@@ -554,11 +578,12 @@ export class Game {
   // ───────────────────────── frame ─────────────────────────
   private frame = (now: number): void => {
     requestAnimationFrame(this.frame);
+    if (!this.renderEnabled) { this.last = now; return; }
     const raw = Math.min(0.05, Math.max(0.0005, (now - this.last) / 1000)); this.last = now;
     this.frames++; this.fpsT += raw; this.frameMs += (raw * 1000 - this.frameMs) * 0.05;
     if (this.fpsT >= 1) { this.fps = this.frames / this.fpsT; this.frames = 0; this.fpsT = 0; }
     if (this.slowT > 0) { this.slowT -= raw; if (this.slowT <= 0) this.timeScale = 1; }
-    let dt = this.paused ? 0 : raw * this.timeScale * (this.fast ? 4 : 1);
+    let dt = this.paused ? 0 : raw * this.timeScale * (this.fast ? this.fastFactor : 1);
     if (this.hitStopT > 0) { this.hitStopT -= raw; dt = 0; }
     if (this.phase === 'playing' && !this.paused) this.playSeconds += raw;
     const t = this.stage.time;
@@ -573,8 +598,10 @@ export class Game {
     this.stage.update(this.paused ? 0 : raw);
     this.board?.update(dt, t);
     this.table.update(dt, t);
+    if (this.phase === 'playing') { const cu = this.state.combat ? currentUnit(this.state) : undefined; this.cards.state(cu?.team === 'heroes' ? cu.id : this.state.combat ? null : this.leaderId(), this.state.party.filter((id) => this.state.units[id]?.downed)); } else this.cards.state(null, []);
+    this.cards.update(raw, t);
     for (const m of this.minis.values()) m.update(dt, t);
-    this.dice.update(this.paused ? 0 : raw * (this.fast ? 3 : 1));
+    this.dice.update(this.paused ? 0 : raw * (this.fast ? Math.min(this.fastFactor, 6) : 1));
     this.vfx.update(dt, t);
     this.overlay.update(raw, t);
     for (let i = this.pulses.length - 1; i >= 0; i--) { const p = this.pulses[i]; p.t += dt; const k = p.t / p.dur; p.light.intensity = p.peak * Math.max(0, 1 - k) * (k < 0.1 ? k * 10 : 1); if (k >= 1) { p.light.removeFromParent(); p.light.dispose(); this.pulses.splice(i, 1); } }
@@ -583,6 +610,14 @@ export class Game {
     this.audio.setListener(c.position, f);
     this.hudT += raw;
     if (this.phase === 'playing' && (this.hudDirty || ((this.prompt || this.armed) && this.hudT > 0.1))) { this.hudDirty = false; this.hudT = 0; this.ui.update(buildHud(this)); }
+    const info = this.stage.renderer.info; info.reset();
     this.stage.render();
+    this.drawCalls = info.render.calls; this.triangles = info.render.triangles;
   };
+  drawCalls = 0; triangles = 0;
+  /** live renderer statistics for the optional performance overlay (`?perf`) and the test report */
+  stats(): { fps: number; frameMs: number; drawCalls: number; triangles: number; geometries: number; textures: number; quality: string; pixels: string } {
+    const r = this.stage.renderer, sz = r.getDrawingBufferSize(new THREE.Vector2());
+    return { fps: Math.round(this.fps * 10) / 10, frameMs: Math.round(this.frameMs * 10) / 10, drawCalls: this.drawCalls, triangles: this.triangles, geometries: r.info.memory.geometries, textures: r.info.memory.textures, quality: this.stage.qualityName, pixels: `${sz.x}×${sz.y}` };
+  }
 }

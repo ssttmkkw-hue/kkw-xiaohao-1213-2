@@ -65,15 +65,15 @@ export function rest(p: Pose, s: Style): void {
       p.move(0, -0.035, 0);
       p.set(legL, -0.5, 0.25, 0.16).set(legR, -0.42, -0.25, -0.16).set(shinL, 0.8).set(shinR, 0.75);
       p.set(spine, 0.26, 0, 0).set(chest, 0.2, 0, 0).set(head, -0.4, 0, 0);
-      p.set(armR, -0.3, 0, -0.32).set(foreR, -1.2, 0, 0);
+      p.set(armR, -0.3, -0.2, -0.36).set(foreR, -0.9, 0, 0);
       p.set(armL, -0.2, 0, 0.36).set(foreL, -1.0, 0, 0);
       if (s.stance === 'chief') { p.add(spine, -0.14).add(chest, -0.1).add(head, 0.2); }
       break;
     case 'skeleton':
       p.set(legL, 0, 0.08, 0.07).set(legR, 0, -0.08, -0.07);
       p.set(spine, 0.08, 0, 0).set(chest, 0.06, 0, 0.03).set(head, 0.05, 0, -0.06);
-      p.set(armR, -0.12, 0, -0.16).set(foreR, -0.9, 0, 0);
-      p.set(armL, -0.25, -0.2, 0.2).set(foreL, -0.9, -0.5, 0);
+      p.set(armR, -0.12, -0.2, -0.2).set(foreR, -0.6, 0, 0);
+      p.set(armL, -0.25, -0.2, 0.2).set(foreL, -0.9, -0.9, 0);
       break;
     case 'spirit':
       p.set(legL, 0.25, 0, 0.05).set(legR, 0.35, 0, -0.05).set(shinL, 0.3).set(shinR, 0.4);
@@ -195,7 +195,7 @@ function gait(p: Pose, t: number, s: Style, cycle: number, A: number, lean: numb
   p.add(cape1, 0.25 + 0.08 * c, 0, 0.05 * f).add(cape2, 0.3 + 0.12 * sin(ph - 0.8), 0, 0.08 * f);
   p.add(aux, 0.2 + 0.1 * c, 0, 0.1 * f).add(aux2, 0.25 + 0.1 * c, 0, 0.1 * f);
 }
-const walk: ClipFn = (p, t, s) => gait(p, t, s, 0.5 + (s.heavy ?? 0.3) * 0.3, 0.62 - (s.heavy ?? 0.3) * 0.2, 0.1);
+const walk: ClipFn = (p, t, s) => (s.stance === 'elder' ? gait(p, t, s, 0.6, 0.36, 0.05) : gait(p, t, s, 0.5 + (s.heavy ?? 0.3) * 0.3, 0.62 - (s.heavy ?? 0.3) * 0.2, 0.1));
 const run: ClipFn = (p, t, s) => gait(p, t, s, 0.36 + (s.heavy ?? 0.3) * 0.2, 0.85, 0.24);
 
 const guardIdle: ClipFn = (p, t, s) => {
@@ -208,12 +208,12 @@ const downed: ClipFn = (p, t) => {
   p.reset(); p.move(0, -0.33, 0.02);
   p.set(hips, 1.35, 0.15, 0.1).set(spine, 0.12, 0, 0).set(chest, 0.1, 0, 0).set(head, -0.2 + 0.01 * sin(t * 1.2), 0.7, 0);
   p.set(legL, -1.15, 0.2, 0.2).set(shinL, 0.5).set(legR, -1.35, -0.1, -0.15).set(shinR, 0.2);
-  p.set(armL, -2.6, 0, 0.5).set(foreL, -0.5, 0, 0).set(armR, -0.4, 0, -0.9).set(foreR, -0.8, 0, 0);
+  p.set(armL, -2.6, 0, 0.5).set(foreL, -0.5, 0, 0).set(armR, -2.1, 0, -0.75).set(foreR, -0.6, 0, 0).set(handR, 0.3, 0, 0);
   p.set(cape1, -0.5, 0, 0).set(cape2, -0.3, 0, 0);
 };
 const dormant: ClipFn = (p) => { // the Sentinel as a kneeling statue
-  p.reset(); p.move(0, -0.16, 0);
-  p.set(legL, -1.45, 0, 0.15).set(shinL, 1.5).set(legR, 0.1, 0, -0.15).set(shinR, 1.5);
+  p.reset(); p.move(0, -0.135, 0);
+  p.set(legL, -1.45, 0, 0.15).set(shinL, 1.5).set(legR, 0.1, 0, -0.15).set(shinR, 1.36);
   p.set(spine, 0.25, 0, 0).set(chest, 0.2, 0, 0).set(head, 0.45, 0, 0);
   p.set(armL, -0.5, 0, 0.25).set(foreL, -0.9, -0.3, 0).set(armR, -0.5, 0, -0.25).set(foreR, -0.9, 0.3, 0);
 };
@@ -232,13 +232,16 @@ const talk: ClipFn = (p, t, s) => {
 const cheer: ClipFn = (p, t, s) => {
   idle(p, t, s, 0);
   const b = Math.abs(sin(t * 4.2 + (s.seed ?? 0) * 5));
-  p.move(0, 0.04 * b, 0).to(armL, -2.7, 0, 0.5, 0.9).to(foreL, -0.4 - 0.3 * b, 0, 0, 0.9).to(armR, -2.7, 0, -0.5, 0.7).to(foreR, -0.4 - 0.3 * b, 0, 0, 0.7);
+  p.move(0, 0.04 * b, 0).to(armL, -2.7, 0, 0.5, 0.9).to(foreL, -0.4 - 0.3 * b, 0, 0, 0.9);
+  // townsfolk carry things in the right hand (tankard, basket, lantern pole): they raise a toast instead of flinging it overhead
+  if (s.stance === 'villager' || s.stance === 'elder' || s.stance === 'child') p.to(armR, -1.0 - 0.15 * b, 0, -0.3, 0.7).to(foreR, -1.1, 0, 0, 0.7);
+  else p.to(armR, -2.7, 0, -0.5, 0.7).to(foreR, -0.4 - 0.3 * b, 0, 0, 0.7);
   p.add(head, -0.2, 0, 0);
 };
 const work: ClipFn = (p, t, s) => { // smith hammering at the anvil
   idle(p, t, s, 0);
   const u = (t % 1.3) / 1.3, up = K(u, 0, 0, 0.45, 1, 0.55, 1, 0.66, 0);
-  p.to(armR, -2.2, 0, -0.3, up).to(foreR, -1.5, 0, 0, up).to(armR, -0.9, 0, -0.1, 1 - up).to(foreR, -0.5, 0, 0, 1 - up);
+  p.to(armR, -2.2, 0, -0.3, up).to(foreR, -1.5, 0, 0, up).to(armR, -0.6, 0, -0.1, 1 - up).to(foreR, -0.75, 0, 0, 1 - up).to(handR, 0.4, 0, 0, 1 - up);
   p.add(spine, 0.25 - 0.3 * up, 0, 0).add(head, 0.15, 0, 0);
   p.to(armL, -0.9, -0.3, 0.2, 1).to(foreL, -0.7, -0.4, 0, 1);
 };
@@ -294,12 +297,12 @@ const stomp: ClipFn = (p, _t, _s, u) => {
 };
 /** bow shot: nock → draw → hold → loose */
 function bowPose(p: Pose, draw: number, aim: number, loose: number): void {
-  p.to(hips, 0, 0.75, 0, aim).to(chest, 0, 0.35, 0, aim).to(head, 0, -1.0, 0.05, aim);
+  p.to(hips, 0, -0.75, 0, aim).to(chest, 0, -0.35, 0, aim).to(head, 0, 1.0, -0.05, aim);
   p.to(legL, -0.2, 0.2, 0.2, aim).to(legR, 0.15, -0.1, -0.22, aim);
   p.to(armL, -1.5, 0.1, 1.2, aim).to(foreL, -0.12, 0, 0, aim).to(handL, 0, 0, 0, aim);
   p.to(armR, -1.45, 0.3, 0.55, aim * (1 - draw)).to(foreR, -1.3, 0, 0, aim * (1 - draw));
   p.to(armR, -1.5, 0.2, -0.65, aim * draw).to(foreR, -2.25, 0, 0, aim * draw);
-  p.to(armR, -1.35, 0.2, -1.5, loose).to(foreR, -0.9, 0, 0, loose).add(chest, 0, 0.06 * loose, 0);
+  p.to(armR, -1.35, 0.2, -1.5, loose).to(foreR, -0.9, 0, 0, loose).add(chest, 0, -0.06 * loose, 0);
 }
 const shot: ClipFn = (p, _t, _s, u) => {
   const aim = K(u, 0, 0, 0.22, 1, 0.78, 1, 1, 0), draw = K(u, 0.2, 0, 0.5, 1, 0.58, 1, 0.6, 0), loose = K(u, 0.58, 0, 0.62, 1, 0.8, 1, 1, 0);
@@ -322,7 +325,7 @@ const throwClip: ClipFn = (p, _t, _s, u) => {
 /** staff / hand thrust forward — bolts and lances */
 const castForward: ClipFn = (p, t, _s, u) => {
   const a = K(u, 0, 0, 0.36, 1, 0.48, 0), b = Kq(u, 0.36, 0, 0.48, 1) * K(u, 0.48, 1, 0.7, 1, 1, 0);
-  p.to(armR, -0.5, 0, -0.9, a).to(foreR, -1.9, 0, 0, a).to(chest, -0.1, -0.45, 0, a).to(armL, -0.9, 0, 0.5, a).to(foreL, -1.2, -0.5, 0, a).move(0, 0.015 * a, -0.03 * a);
+  p.to(armR, 0.35, 0, -0.4, a).to(foreR, -1.5, 0, 0, a).to(chest, -0.1, -0.45, 0, a).to(armL, -0.9, 0, 0.5, a).to(foreL, -1.2, -0.5, 0, a).move(0, 0.015 * a, -0.03 * a);
   p.add(handR, 0, 0, 0.25 * a * sin(t * 22));
   p.to(armR, -1.5, 0, 0.1, b).to(foreR, -0.35, 0, 0, b).to(chest, 0.16, 0.35, 0, b).to(armL, 0.3, 0, 0.6, b).to(foreL, -0.5, 0, 0, b).move(0, -0.02 * b, 0.06 * b);
   p.add(legL, -0.3 * b, 0, 0).add(shinL, 0.25 * b).add(head, 0.05 * b - 0.1 * a, 0, 0);
@@ -331,7 +334,7 @@ const castForward: ClipFn = (p, t, _s, u) => {
 /** staff raised high, then brought down — bursts and big spells */
 const castUp: ClipFn = (p, t, _s, u) => {
   const a = K(u, 0, 0, 0.42, 1, 0.54, 0), b = Kq(u, 0.42, 0, 0.54, 1) * K(u, 0.54, 1, 0.74, 1, 1, 0);
-  p.to(armR, -2.75, 0, -0.3, a).to(foreR, -0.35, 0, 0, a).to(armL, -2.3, 0, 0.7, a).to(foreL, -0.7, 0, 0, a);
+  p.to(armR, -2.75, 0, -0.3, a).to(foreR, -0.35, 0, 0, a).to(handR, 1.3, 0, 0, a).to(armL, -2.3, 0, 0.7, a).to(foreL, -0.7, 0, 0, a);
   p.to(spine, -0.2, 0, 0, a).to(head, -0.4, 0, 0, a).move(0, 0.03 * a + 0.006 * a * sin(t * 30), 0);
   p.to(armR, -1.2, 0, 0, b).to(foreR, -0.5, 0, 0, b).to(armL, -1.1, 0, 0.3, b).to(foreL, -0.4, 0, 0, b);
   p.to(spine, 0.32, 0, 0, b).to(head, -0.1, 0, 0, b).move(0, -0.05 * b, 0.04 * b);
@@ -417,7 +420,7 @@ const victory: ClipFn = (p, t, s, u) => {
     case 'knight': // sword raised in salute, shield squared
       p.to(armR, -2.85, 0, -0.25, b).to(foreR, -0.3, 0, 0, b).to(handR, 1.55, 0, 0, b).to(chest, -0.2, 0, 0, b).to(head, -0.3, 0, 0, b); break;
     case 'mage': // staff aloft, free hand flourishing
-      p.to(armR, -2.4, 0, -0.5, b).to(foreR, -0.5, 0, 0, b).to(armL, -1.0, 0, 1.0, b).to(foreL, -0.8 + 0.2 * pulse, 0, 0, b).to(head, -0.25, 0.2, 0, b); break;
+      p.to(armR, -2.4, 0, -0.5, b).to(foreR, -0.5, 0, 0, b).to(handR, 1.1, 0, 0, b).to(armL, -1.0, 0, 1.0, b).to(foreL, -0.8 + 0.2 * pulse, 0, 0, b).to(head, -0.25, 0.2, 0, b); break;
     case 'ranger': // bow pumped overhead with a little hop
       p.to(armL, -2.8, 0, 0.4, b).to(foreL, -0.3 - 0.2 * pulse, 0, 0, b).to(armR, -0.6, 0, -1.1, b).to(foreR, -1.6, 0, 0, b).move(0, 0.03 * Math.abs(pulse), 0).to(head, -0.2, -0.2, 0, b); break;
     case 'cleric': // lantern lifted, head bowed in thanks
@@ -531,7 +534,10 @@ export class Animator {
       }
     }
     // springs
-    this.flinchV += (-this.flinch * 120 - this.flinchV * 14) * dt; this.flinch += this.flinchV * dt;
+    // integrated in small fixed steps: a long frame (fast-forward, a background tab) must never blow the spring up
+    if (dt > 0.6) { this.flinch = 0; this.flinchV = 0; }
+    else for (let rem = dt; rem > 1e-6; rem -= 1 / 120) { const h = Math.min(rem, 1 / 120); this.flinchV += (-this.flinch * 120 - this.flinchV * 14) * h; this.flinch += this.flinchV * h; }
+    if (!Number.isFinite(this.flinch) || !Number.isFinite(this.flinchV)) { this.flinch = 0; this.flinchV = 0; }
     const k = 1 - Math.exp(-dt * 7);
     this.curYaw += (this.lookYaw - this.curYaw) * k; this.curPitch += (this.lookPitch - this.curPitch) * k;
     this.sample(dt);

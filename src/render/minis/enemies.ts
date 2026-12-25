@@ -36,6 +36,13 @@ function tube(b: MiniBuilder, bone: number, pts: V3[], r: number | ((t: number) 
 function heldM(h: V3, dz = 0, dy = 0): THREE.Matrix4 {
   return new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0)).setPosition(h[0], h[1] + dy, h[2] + dz);
 }
+/** thrifty rounded box: the kit's default (seg 2) costs 900 verts — far too many for teeth, studs and straps */
+function rb(w: number, h: number, d: number, r = 0.012, seg = 1): THREE.BufferGeometry {
+  return Math.max(w, h, d) < 0.024 ? G.box(w, h, d) : G.rbox(w, h, d, r, seg);
+}
+function bx(b: MiniBuilder, bone: number, c: V3, size: V3, o: O & { skin?: PartOpts['skin'] }, rot?: V3, radius = 0.012): void {
+  b.s.add(rb(size[0], size[1], size[2], radius), { ...o, bone: o.skin ? undefined : bone, pos: c, rot });
+}
 /** a hewn block: bevelled box with wandering faces (use with flat: true) */
 function block(w: number, h: number, d: number, seed: number, chip = 0.012, bevel = 0.018): THREE.BufferGeometry {
   return jitter(G.rbox(w, h, d, bevel, 1), chip, seed, 9);
@@ -59,8 +66,8 @@ function fur(b: MiniBuilder, bone: number, c: V3, r: V3, seed: number, o: O, loc
 const GSKIN: O = { color: '#75875a', top: '#9aa87a', rough: 0.62, zen: 0.3, vary: 0.03 };
 const GSKIN_DK: O = { color: '#5d6e44', top: '#7a8a58', rough: 0.66, zen: 0.3, vary: 0.03 };
 const GEAR_IN: O = { color: '#a87f62', top: '#c79a7a', rough: 0.6, zen: 0.2, vary: 0.02 };
-const RAG: O = { color: '#6e2226', top: '#96352e', rough: 0.78, zen: 0.5, vary: 0.06 };
-const RAG_DK: O = { color: '#521a1c', top: '#712826', rough: 0.8, zen: 0.5, vary: 0.06 };
+const RAG: O = { color: '#5c1d20', top: '#822c28', rough: 0.78, zen: 0.5, vary: 0.06 };
+const RAG_DK: O = { color: '#45171a', top: '#622222', rough: 0.8, zen: 0.5, vary: 0.06 };
 const RUST: O = { color: '#8a5326', top: '#b77a3a', rough: 0.78, zen: 0.45, vary: 0.06 };
 const HIDE: O = { color: '#553823', top: '#7a5434', rough: 0.72, zen: 0.4, vary: 0.05 };
 const HIDE_DK: O = { color: '#3a2618', top: '#573a25', rough: 0.75, zen: 0.4, vary: 0.05 };
@@ -96,10 +103,10 @@ function gobHead(b: MiniBuilder, o: GobHead): { c: V3; P: (x: number, y: number,
     b.ball(H, P(sx * 0.078, -0.048, 0.066), [0.05 * r, 0.044 * r, 0.046 * r], GSKIN, undefined, 10);                      // cheek
     // eyes: a dark rim, a lantern-yellow ball, an amber ring, a beady pupil and a catch-light
     b.ball(H, P(sx * 0.062, 0.0, 0.1), [0.047 * r, 0.049 * r, 0.02 * r], { color: '#3c4426', rough: 0.7, zen: 0.1, vary: 0 }, [0, sx * 0.4, 0], 12);
-    b.ball(H, P(sx * 0.062, 0.0, 0.108), [0.04 * r, 0.042 * r, 0.02 * r], { color: '#f1c93a', top: '#ffe27a', rough: 0.3, zen: 0.1, vary: 0, glow: 0.3 }, [0, sx * 0.4, 0], 12);
-    b.ball(H, P(sx * 0.064, -0.003, 0.12), [0.022 * r, 0.025 * r, 0.011 * r], { color: '#d97f18', rough: 0.3, zen: 0.05, vary: 0, glow: 0.15 }, [0, sx * 0.4, 0], 10);
+    b.ball(H, P(sx * 0.062, 0.0, 0.108), [0.04 * r, 0.042 * r, 0.02 * r], { color: '#f1c93a', top: '#ffe27a', rough: 0.3, zen: 0.1, vary: 0, glow: 0.12 }, [0, sx * 0.4, 0], 12);
+    b.ball(H, P(sx * 0.064, -0.003, 0.12), [0.022 * r, 0.025 * r, 0.011 * r], { color: '#d97f18', rough: 0.3, zen: 0.05, vary: 0, glow: 0.05 }, [0, sx * 0.4, 0], 10);
     b.ball(H, P(sx * 0.066, -0.004, 0.126), [0.011 * r, 0.016 * r, 0.007 * r], { color: '#120c08', rough: 0.2, zen: 0, vary: 0 }, [0, sx * 0.4, 0], 8);
-    b.ball(H, P(sx * 0.066 - 0.011, 0.008, 0.129), 0.0062 * r, { color: '#ffffff', rough: 0.2, zen: 0, vary: 0, glow: 0.4 }, undefined, 6);
+    b.ball(H, P(sx * 0.066 - 0.011, 0.008, 0.129), 0.0062 * r, { color: '#ffffff', rough: 0.2, zen: 0, vary: 0, glow: 0.25 }, undefined, 6);
     // heavy brow, scowling inwards
     b.cap(H, P(sx * 0.014, 0.036, 0.122), P(sx * 0.108, 0.066 + (o.chief ? 0.006 : 0), 0.082), 0.02 * r, 0.015 * r, GSKIN_DK, 8);
     b.ball(H, P(sx * 0.024, -0.04, 0.136), 0.019 * r, GSKIN, undefined, 8);                                              // nostril wing
@@ -155,29 +162,29 @@ function goblin(b: MiniBuilder): void {
     const L = sx > 0 ? J.legL : J.legR, S = sx > 0 ? J.shinL : J.shinR, bl = sx > 0 ? B.legL : B.legR, bs = sx > 0 ? B.shinL : B.shinR;
     const ank: V3 = [S[0] - sx * 0.012, 0.062, S[2] - 0.008];
     b.cap(bl, L, [S[0], S[1] + 0.012, S[2]], 0.058, 0.05, HIDE_DK);
-    for (let i = 0; i < 5; i++) { const a = i * 1.26 + sx; b.box(bl, [S[0] + cos(a) * 0.04, S[1] + 0.022 - (i % 2) * 0.014, S[2] + sin(a) * 0.04], [0.04, 0.04, 0.014], HIDE_DK, [0, -a + PI / 2, 0], 0.005); } // torn trouser hem
+    for (let i = 0; i < 5; i++) { const a = i * 1.26 + sx; bx(b, bl, [S[0] + cos(a) * 0.04, S[1] + 0.022 - (i % 2) * 0.014, S[2] + sin(a) * 0.04], [0.04, 0.04, 0.014], HIDE_DK, [0, -a + PI / 2, 0], 0.005); } // torn trouser hem
     b.ball(bs, S, 0.043, GSKIN_DK, undefined, 10);
     b.cap(bs, S, ank, 0.038, 0.03, GSKIN);
     for (let i = 0; i < 3; i++) b.ring(bs, [S[0] - sx * (0.004 + i * 0.003), 0.128 - i * 0.022, S[2] - 0.003 - i * 0.002], 0.034 - i * 0.002, 0.0095, { ...BANDAGE, color: i === 1 ? '#a3977a' : '#bdb193' }, [PI / 2 + (i - 1) * 0.16, 0, sx * 0.12]);
     gobFoot(b, sx, ank, 1, 0.3, null);
-    if (sx > 0) b.box(bl, [L[0] + 0.02, 0.24, 0.05], [0.05, 0.045, 0.012], RUST, [0.1, 0.5, 0.2], 0.004);                    // knee patch
+    if (sx > 0) bx(b, bl, [L[0] + 0.02, 0.24, 0.05], [0.05, 0.045, 0.012], RUST, [0.1, 0.5, 0.2], 0.004);                    // knee patch
   }
   // hips + ragged tunic skirt
   b.ball(B.hips, [0, 0.305, 0], [0.108, 0.07, 0.09], HIDE_DK);
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * PI * 2 + 0.3, len = 0.085 + ((i * 7) % 4) * 0.016, x = sin(a) * 0.105, z = cos(a) * 0.088;
-    b.box(B.hips, [x, 0.335 - len / 2, z], [0.064, len, 0.014], i % 3 === 1 ? RAG_DK : RAG, [0.2 * cos(a), a, -0.2 * sin(a) + (i % 2 ? 0.08 : -0.06)], 0.006);
+    bx(b, B.hips, [x, 0.335 - len / 2, z], [0.064, len, 0.014], i % 3 === 1 ? RAG_DK : RAG, [0.2 * cos(a), a, -0.2 * sin(a) + (i % 2 ? 0.08 : -0.06)], 0.006);
   }
   // torso: a rag-red tunic over a wiry frame
   b.cap(B.spine, [0, 0.335, 0.004], [0, 0.4, 0.008], 0.1, 0.104, DRAB, 14);
   b.ball(B.chest, [0, 0.488, 0.004], [0.124, 0.098, 0.1], DRAB, undefined, 18);
   b.ball(B.chest, [0, 0.545, -0.004], [0.1, 0.05, 0.082], RAG_DK, undefined, 14);                                        // collar
-  stick(b, B.chest, G.rbox(0.05, 0.046, 0.01, 0.004), [0, 0.488, 0.004], dirYP(0.5, -0.12), 0.106, { ...RUST, vary: 0.02 }, 1, false, 0.2);
-  stick(b, B.chest, G.rbox(0.036, 0.04, 0.01, 0.004), [0, 0.488, 0.004], dirYP(-0.75, 0.2), 0.108, { color: '#6c6a3a', top: '#8a8a50', rough: 0.8 }, 1, false, -0.3);
-  for (let i = 0; i < 3; i++) b.box(B.chest, [0.006 * (i % 2 ? 1 : -1), 0.535 - i * 0.026, 0.094 + i * 0.006 - (i === 0 ? 0.012 : 0)], [0.03, 0.006, 0.008], ROPE, [0, 0, i % 2 ? 0.5 : -0.5], 0.002); // lacing
+  stick(b, B.chest, rb(0.05, 0.046, 0.01, 0.004), [0, 0.488, 0.004], dirYP(0.5, -0.12), 0.106, { ...RUST, vary: 0.02 }, 1, false, 0.2);
+  stick(b, B.chest, rb(0.036, 0.04, 0.01, 0.004), [0, 0.488, 0.004], dirYP(-0.75, 0.2), 0.108, { color: '#6c6a3a', top: '#8a8a50', rough: 0.8 }, 1, false, -0.3);
+  for (let i = 0; i < 3; i++) bx(b, B.chest, [0.006 * (i % 2 ? 1 : -1), 0.535 - i * 0.026, 0.094 + i * 0.006 - (i === 0 ? 0.012 : 0)], [0.03, 0.006, 0.008], ROPE, [0, 0, i % 2 ? 0.5 : -0.5], 0.002); // lacing
   // bandolier: right shoulder to left hip
   b.ring(B.chest, [0, 0.47, 0.0], 0.118, 0.012, HIDE, [PI / 2 - 0.08, 0, 0.72], [0.96, 0.86, 1.34]);
-  b.box(B.chest, [-0.04, 0.513, 0.092], [0.03, 0.034, 0.012], BRASS, [0, -0.35, 0.72], 0.004);
+  bx(b, B.chest, [-0.04, 0.513, 0.092], [0.03, 0.034, 0.012], BRASS, [0, -0.35, 0.72], 0.004);
   // rope belt with a knot, a pouch and a ring of somebody else's keys
   b.ring(B.spine, [0, 0.372, 0.004], 0.104, 0.011, ROPE, [PI / 2 + 0.06, 0, 0]);
   b.ring(B.spine, [0, 0.356, 0.004], 0.105, 0.01, { ...ROPE, color: '#96824f' }, [PI / 2 - 0.05, 0, 0.04]);
@@ -188,9 +195,9 @@ function goblin(b: MiniBuilder): void {
   b.ball(B.hips, [-0.106, 0.342, 0.058], [0.034, 0.018, 0.03], HIDE_DK, undefined, 8);
   b.ball(B.hips, [-0.118, 0.336, 0.082], 0.008, BRASS, undefined, 6);
   b.ring(B.hips, [0.112, 0.33, 0.03], 0.022, 0.0045, BRASS, [0, PI / 2 - 0.3, 0]);
-  b.box(B.hips, [0.118, 0.29, 0.04], [0.008, 0.05, 0.012], BRASS, [0, 0, 0.12], 0.003);
-  b.box(B.hips, [0.12, 0.296, 0.022], [0.008, 0.044, 0.012], BRASS, [0.3, 0, -0.1], 0.003);
-  b.box(B.hips, [0.122, 0.27, 0.046], [0.008, 0.012, 0.022], BRASS, [0, 0, 0.12], 0.002);
+  bx(b, B.hips, [0.118, 0.29, 0.04], [0.008, 0.05, 0.012], BRASS, [0, 0, 0.12], 0.003);
+  bx(b, B.hips, [0.12, 0.296, 0.022], [0.008, 0.044, 0.012], BRASS, [0.3, 0, -0.1], 0.003);
+  bx(b, B.hips, [0.122, 0.27, 0.046], [0.008, 0.012, 0.022], BRASS, [0, 0, 0.12], 0.002);
   // arms: long, wiry, big-knuckled
   for (const sx of [1, -1] as Side[]) {
     const A = sx > 0 ? J.armL : J.armR, F = sx > 0 ? J.foreL : J.foreR, Hn = sx > 0 ? J.handL : J.handR, ba = sx > 0 ? B.armL : B.armR, bf = sx > 0 ? B.foreL : B.foreR, bh = sx > 0 ? B.handL : B.handR;
@@ -203,7 +210,7 @@ function goblin(b: MiniBuilder): void {
     } else {
       b.cap(bf, [F[0] - 0.002, F[1] - 0.04, 0], [Hn[0], Hn[1] + 0.035, 0], 0.041, 0.037, HIDE);                           // leather bracer
       for (let i = 0; i < 2; i++) b.ring(bf, [F[0] - 0.003 - i * 0.004, F[1] - 0.05 - i * 0.05, 0], 0.042 - i * 0.003, 0.006, SCRAP_DK);
-      b.box(bf, [F[0] - 0.046, F[1] - 0.075, 0], [0.012, 0.07, 0.04], SCRAP, [0, 0, -0.04], 0.004);
+      bx(b, bf, [F[0] - 0.046, F[1] - 0.075, 0], [0.012, 0.07, 0.04], SCRAP, [0, 0, -0.04], 0.004);
     }
   }
   // left shoulder: a pot lid for a pauldron, knob and all — tied on with cord
@@ -217,22 +224,22 @@ function goblin(b: MiniBuilder): void {
   // right shoulder: a stitched hide spaulder
   b.ball(B.chest, [-0.166, 0.556, 0], [0.066, 0.04, 0.07], HIDE, [0, 0, 0.6], 10);
   b.ball(B.chest, [-0.182, 0.535, 0], [0.056, 0.034, 0.064], HIDE_DK, [0, 0, 0.85], 10);
-  for (let i = -1; i <= 1; i++) b.box(B.chest, [-0.17 - Math.abs(i) * 0.012, 0.582 - Math.abs(i) * 0.012, i * 0.04], [0.02, 0.006, 0.006], ROPE, [0, 0.4, 0.6], 0.002);
+  for (let i = -1; i <= 1; i++) bx(b, B.chest, [-0.17 - Math.abs(i) * 0.012, 0.582 - Math.abs(i) * 0.012, i * 0.04], [0.02, 0.006, 0.006], ROPE, [0, 0.4, 0.6], 0.002);
   // head
   const { c, P } = gobHead(b, { r: 1.16, earLen: 0.25, earUp: 0.1 });
   b.ring(B.head, [c[0] + 0.285, c[1] - 0.026, c[2] - 0.085], 0.017, 0.0045, BRASS, [0.2, 0.5, 0]);                         // a stolen ear-ring
   // patched rag hood: cap, rolled rim, drooping tail on the aux bone
   const hc: V3 = P(0, 0.016, -0.014), tiltH = -0.52, hr = 0.152 * 1.16;
-  b.geo(B.head, new THREE.SphereGeometry(hr, 20, 12, 0, PI * 2, 0, 1.7), hc, RAG, [tiltH, 0, 0]);
+  b.geo(B.head, new THREE.SphereGeometry(hr, 20, 12, 0, PI * 2, 0, 1.7), hc, { ...RAG, color: '#4e1a1c', top: '#702824' }, [tiltH, 0, 0]);
   b.geo(B.head, G.torus(hr * sin(1.7) + 0.002, 0.013, 6, 26), [hc[0], hc[1] + hr * cos(1.7) * cos(tiltH), hc[2] + hr * cos(1.7) * sin(tiltH)], RAG_DK, [PI / 2 + tiltH, 0, 0]);
-  stick(b, B.head, G.rbox(0.07, 0.06, 0.012, 0.005), hc, dirYP(0.75, 0.62), hr, { ...RUST, vary: 0.02 }, 1, false, 0.3);
-  stick(b, B.head, G.rbox(0.05, 0.05, 0.012, 0.005), hc, dirYP(-0.4, 0.8), hr, { color: '#6c6a3a', top: '#8c8c52', rough: 0.8 }, 1, false, -0.2);
-  stick(b, B.head, G.rbox(0.06, 0.044, 0.012, 0.005), hc, dirYP(PI + 0.5, 0.3), hr, HIDE, 1, false, 0.5);
-  for (const [yw, pt] of [[0.5, 0.48], [0.98, 0.5], [-0.62, 0.68]] as [number, number][]) stick(b, B.head, G.rbox(0.004, 0.02, 0.006, 0.001), hc, dirYP(yw, pt), hr + 0.006, { color: '#d8ccb0', rough: 0.8 }, 1, false, yw * 2); // stitches
+  stick(b, B.head, rb(0.07, 0.06, 0.012, 0.005), hc, dirYP(0.75, 0.62), hr, { ...RUST, vary: 0.02 }, 1, false, 0.3);
+  stick(b, B.head, rb(0.05, 0.05, 0.012, 0.005), hc, dirYP(-0.4, 0.8), hr, { color: '#6c6a3a', top: '#8c8c52', rough: 0.8 }, 1, false, -0.2);
+  stick(b, B.head, rb(0.06, 0.044, 0.012, 0.005), hc, dirYP(PI + 0.5, 0.3), hr, HIDE, 1, false, 0.5);
+  for (const [yw, pt] of [[0.5, 0.48], [0.98, 0.5], [-0.62, 0.68]] as [number, number][]) stick(b, B.head, rb(0.004, 0.02, 0.006, 0.001), hc, dirYP(yw, pt), hr + 0.006, { color: '#d8ccb0', rough: 0.8 }, 1, false, yw * 2); // stitches
   const tailSkin = (p: THREE.Vector3): [number, number, number, number] => { const t = clamp01((-p.z - 0.1) / 0.2) * 0.85; return [B.head, 1 - t, B.aux, t]; };
   b.add(G.tube([P(0, 0.11, -0.075), P(0, 0.135, -0.15), P(0.01, 0.105, -0.225), P(0.02, 0.03, -0.265), P(0.024, -0.04, -0.268)], (t) => 0.05 * (1 - t) * (1 - t) + 0.012, 8, 4), { ...RAG, skin: tailSkin });
   b.add(G.sphere(0.02, 8, 6), { ...ROPE, pos: P(0.024, -0.058, -0.268), skin: tailSkin });
-  for (let i = 0; i < 4; i++) { const a = (i - 1.5) * 0.42; b.box(B.head, P(sin(a) * 0.125, -0.105 - (i % 2) * 0.012, -0.095 - cos(a) * 0.03), [0.06, 0.075, 0.012], i % 2 ? RAG_DK : RAG, [-0.25, a, 0], 0.005); } // neck flap
+  for (let i = 0; i < 4; i++) { const a = (i - 1.5) * 0.42; bx(b, B.head, P(sin(a) * 0.125, -0.105 - (i % 2) * 0.012, -0.095 - cos(a) * 0.03), [0.06, 0.075, 0.012], i % 2 ? RAG_DK : RAG, [-0.25, a, 0], 0.005); } // neck flap
   // loot sack slung on the back, jiggling on the cape bone
   const sackSkin = (p: THREE.Vector3): [number, number, number, number] => { const t = clamp01((0.6 - p.y) / 0.3) * 0.6; return [B.chest, 1 - t, B.cape1, t]; };
   b.add(G.sphere(1, 14, 10), { ...BURLAP, pos: [0.062, 0.44, -0.158], scale: [0.115, 0.12, 0.1], rot: [0.15, 0, 0.12], skin: sackSkin });
@@ -240,8 +247,8 @@ function goblin(b: MiniBuilder): void {
   b.add(G.cyl(0.032, 0.062, 0.07, 10), { ...BURLAP, pos: [0.05, 0.56, -0.142], rot: [0.2, 0, 0.1], skin: sackSkin });
   b.add(G.torus(0.036, 0.008, 5, 12), { ...ROPE, pos: [0.048, 0.588, -0.136], rot: [PI / 2 + 0.2, 0, 0.1], skin: sackSkin });
   b.add(G.cyl(0.05, 0.03, 0.03, 10), { ...BURLAP, pos: [0.046, 0.606, -0.132], rot: [0.2, 0, 0.1], skin: sackSkin });
-  b.add(G.rbox(0.07, 0.06, 0.012, 0.005), { ...RUST, pos: [0.12, 0.47, -0.235], rot: [0.1, PI - 0.5, 0.2], skin: sackSkin });
-  b.add(G.rbox(0.05, 0.05, 0.012, 0.005), { ...HIDE, pos: [-0.02, 0.4, -0.235], rot: [-0.2, PI + 0.5, -0.1], skin: sackSkin });
+  b.add(rb(0.07, 0.06, 0.012, 0.005), { ...RUST, pos: [0.12, 0.47, -0.235], rot: [0.1, PI - 0.5, 0.2], skin: sackSkin });
+  b.add(rb(0.05, 0.05, 0.012, 0.005), { ...HIDE, pos: [-0.02, 0.4, -0.235], rot: [-0.2, PI + 0.5, -0.1], skin: sackSkin });
   b.add(G.cyl(0.026, 0.014, 0.04, 8), { ...BRASS, pos: [0.066, 0.635, -0.126], rot: [0.5, 0, -0.4], skin: sackSkin });       // a goblet poking out
   b.add(G.cyl(0.005, 0.005, 0.07, 5), { color: '#c9d2da', metal: 0.75, rough: 0.42, pos: [0.02, 0.64, -0.14], rot: [0.1, 0, 0.5], skin: sackSkin }); // spoon
   b.add(G.sphere(1, 6, 5), { color: '#c9d2da', metal: 0.75, rough: 0.42, pos: [0.003, 0.678, -0.143], scale: [0.012, 0.016, 0.006], rot: [0.1, 0, 0.5], skin: sackSkin });
@@ -263,14 +270,13 @@ function goblin(b: MiniBuilder): void {
   b.cyl(B.handR, [h[0], h[1], h[2] + 0.0], 0.013, 0.014, 0.12, WOODY, [PI / 2, 0, 0], 7);
   for (let i = 0; i < 3; i++) b.ring(B.handR, [h[0], h[1], h[2] - 0.045 + i * 0.012], 0.014, 0.006, RAG, [0, 0, 0]);
   b.ball(B.handR, [h[0], h[1], h[2] - 0.066], [0.018, 0.02, 0.014], SCRAP_DK, undefined, 6);
-  b.box(B.handR, [h[0], h[1] + 0.004, h[2] + 0.062], [0.024, 0.07, 0.016], SCRAP_DK, [0.1, 0, 0], 0.005);                  // bent-nail guard
+  bx(b, B.handR, [h[0], h[1] + 0.004, h[2] + 0.062], [0.024, 0.07, 0.016], SCRAP_DK, [0.1, 0, 0], 0.005);                  // bent-nail guard
   const blade: [number, number][] = [[0, -0.016], [0.2, -0.026], [0.285, -0.002], [0.262, 0.03], [0.21, 0.044], [0.19, 0.03], [0.172, 0.044], [0.11, 0.04], [0.094, 0.026], [0.078, 0.038], [0.02, 0.03], [0, 0.02]];
   b.add(G.extrude(blade, 0.014, 0.005), { ...SCRAP, bone: B.handR, matrix: heldM(h, 0.066) });
   b.add(G.extrude([[0.01, 0.022], [0.07, 0.03], [0.1, 0.03], [0.165, 0.036], [0.2, 0.036], [0.255, 0.024], [0.262, 0.03], [0.21, 0.044], [0.19, 0.03], [0.172, 0.044], [0.11, 0.04], [0.094, 0.026], [0.078, 0.038], [0.02, 0.03]], 0.0155, 0.003), { color: '#aab0b8', top: '#dfe4ea', metal: 0.8, rough: 0.42, zen: 0.3, vary: 0, bone: B.handR, matrix: heldM(h, 0.066) }); // ground edge
   b.ball(B.handR, [h[0], h[1] + 0.012, h[2] + 0.2], [0.0085, 0.016, 0.03], RUSTY, undefined, 6);
   b.ball(B.handR, [h[0], h[1] + 0.004, h[2] + 0.12], [0.0085, 0.01, 0.02], RUSTY, undefined, 6);
   b.s.pop();
-  void taper;
 }
 
 // ───────────────────────── Grikk, the Sigil-Snatcher ─────────────────────────
@@ -299,16 +305,16 @@ function chief(b: MiniBuilder): void {
   }
   // hips, loincloth, the belt of trophies
   b.ball(B.hips, [0, 0.338, 0], [0.142, 0.086, 0.118], HIDE_DK);
-  b.box(B.hips, [0, 0.262, 0.118], [0.105, 0.17, 0.016], RAG, [0.16, 0, 0.03], 0.007);
-  b.box(B.hips, [0.012, 0.176, 0.134], [0.07, 0.03, 0.016], RAG_DK, [0.16, 0, -0.2], 0.006);
-  b.box(B.hips, [-0.03, 0.18, 0.132], [0.04, 0.04, 0.016], RAG, [0.16, 0, 0.3], 0.006);
-  b.box(B.hips, [0, 0.27, -0.118], [0.12, 0.15, 0.016], RAG_DK, [-0.14, 0, -0.04], 0.007);
+  bx(b, B.hips, [0, 0.262, 0.118], [0.105, 0.17, 0.016], RAG, [0.16, 0, 0.03], 0.007);
+  bx(b, B.hips, [0.012, 0.176, 0.134], [0.07, 0.03, 0.016], RAG_DK, [0.16, 0, -0.2], 0.006);
+  bx(b, B.hips, [-0.03, 0.18, 0.132], [0.04, 0.04, 0.016], RAG, [0.16, 0, 0.3], 0.006);
+  bx(b, B.hips, [0, 0.27, -0.118], [0.12, 0.15, 0.016], RAG_DK, [-0.14, 0, -0.04], 0.007);
   for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2 + 0.4; if (Math.abs(sin(a)) < 0.45) continue; fur(b, B.hips, [sin(a) * 0.142, 0.308 - (i % 2) * 0.016, cos(a) * 0.11], [0.042, 0.05, 0.036], i + 11, i % 2 ? FUR : FUR_DK); }
   b.cyl(B.hips, [0, 0.366, 0.006], 0.152, 0.146, 0.05, HIDE, [0.06, 0, 0], 20);
   b.ring(B.hips, [0, 0.39, 0.006], 0.15, 0.006, HIDE_DK, [PI / 2 + 0.06, 0, 0]);
-  b.box(B.hips, [0, 0.364, 0.154], [0.076, 0.07, 0.02], BRASS, [0.06, 0, 0], 0.012);
-  b.box(B.hips, [0, 0.364, 0.162], [0.04, 0.036, 0.016], HIDE_DK, [0.06, 0, 0], 0.006);
-  b.box(B.hips, [0.006, 0.364, 0.168], [0.05, 0.01, 0.01], BRASS, [0.06, 0, 0], 0.003);
+  bx(b, B.hips, [0, 0.364, 0.154], [0.076, 0.07, 0.02], BRASS, [0.06, 0, 0], 0.012);
+  bx(b, B.hips, [0, 0.364, 0.162], [0.04, 0.036, 0.016], HIDE_DK, [0.06, 0, 0], 0.006);
+  bx(b, B.hips, [0.006, 0.364, 0.168], [0.05, 0.01, 0.01], BRASS, [0.06, 0, 0], 0.003);
   // … a string of teeth, a small beast's skull, a fat stolen purse
   for (let i = 0; i < 4; i++) { const a = 0.52 + i * 0.2; b.geo(B.hips, G.cone(0.011, 0.04, 5), [sin(a) * 0.156, 0.326 - (i % 2) * 0.004, cos(a) * 0.15], TOOTH, [PI, 0, (i - 1.5) * 0.14]); }
   tube(b, B.hips, [[sin(0.42) * 0.156, 0.35, cos(0.42) * 0.153], [sin(0.8) * 0.158, 0.34, cos(0.8) * 0.15], [sin(1.24) * 0.158, 0.35, cos(1.24) * 0.146]], 0.004, ROPE, 4, 3);
@@ -324,7 +330,7 @@ function chief(b: MiniBuilder): void {
   const bc: V3 = [0, 0.448, 0.03], br: V3 = [0.168, 0.128, 0.152];
   b.ball(B.spine, bc, br, { ...GSKIN, top: '#a4b086' }, undefined, 22);
   b.ball(B.spine, [0, 0.42, 0.178], [0.012, 0.014, 0.008], GSKIN_DK, undefined, 6);                                        // navel
-  for (let i = 0; i < 3; i++) { const d = dirYP(0.62 + i * 0.2, 0.22 - i * 0.05); stick(b, B.spine, G.rbox(0.014, 0.085 - i * 0.012, 0.006, 0.003), bc, d, ellR(d, br) - 0.001, PAINT_R, 1, false, -0.25); } // claw-stripes
+  for (let i = 0; i < 3; i++) { const d = dirYP(0.62 + i * 0.2, 0.22 - i * 0.05); stick(b, B.spine, rb(0.014, 0.085 - i * 0.012, 0.006, 0.003), bc, d, ellR(d, br) - 0.001, PAINT_R, 1, false, -0.25); } // claw-stripes
   { const d = dirYP(-0.72, -0.05); stick(b, B.spine, G.torus(0.026, 0.006, 4, 12), bc, d, ellR(d, br) - 0.002, PAINT_W, [1, 1, 0.5]); stick(b, B.spine, G.sphere(0.008, 6, 5), bc, d, ellR(d, br), PAINT_W, [1, 1, 0.5]); }
   b.ball(B.chest, [0, 0.558, 0.004], [0.176, 0.105, 0.128], GSKIN, undefined, 20);
   for (const sx of [1, -1]) b.ball(B.chest, [sx * 0.07, 0.552, 0.092], [0.07, 0.05, 0.04], GSKIN, [0.1, sx * 0.3, 0], 10);     // chest slabs
@@ -337,9 +343,9 @@ function chief(b: MiniBuilder): void {
   b.cyl(B.chest, am, 0.054, 0.054, 0.014, BRASS, [PI / 2 - 0.1, 0, 0], 8);
   b.geo(B.chest, G.torus(0.053, 0.008, 5, 8), [am[0], am[1], am[2] + 0.005], BRASS, [-0.1, 0, PI / 8]);
   b.cyl(B.chest, [am[0], am[1], am[2] + 0.006], 0.041, 0.041, 0.008, { color: '#3d2c14', rough: 0.6, metal: 0.4, zen: 0.1 }, [PI / 2 - 0.1, 0, 0], 8);
-  const SIG: O = { color: '#ffd27a', rough: 0.35, glow: 0.6, vary: 0 };
-  b.box(B.chest, [am[0], am[1], am[2] + 0.011], [0.03, 0.03, 0.006], SIG, [-0.1, 0, PI / 4], 0.002);
-  for (let i = 0; i < 4; i++) { const a = i * PI / 2; b.box(B.chest, [am[0] + cos(a) * 0.03, am[1] + sin(a) * 0.03, am[2] + 0.011 - sin(a) * 0.003], [0.012, 0.004, 0.005], SIG, [-0.1, 0, a], 0.0015); }
+  const SIG: O = { color: '#ffd27a', rough: 0.35, glow: 0.5, vary: 0 };
+  bx(b, B.chest, [am[0], am[1], am[2] + 0.011], [0.03, 0.03, 0.006], SIG, [-0.1, 0, PI / 4], 0.002);
+  for (let i = 0; i < 4; i++) { const a = i * PI / 2; bx(b, B.chest, [am[0] + cos(a) * 0.03, am[1] + sin(a) * 0.03, am[2] + 0.011 - sin(a) * 0.003], [0.012, 0.004, 0.005], SIG, [-0.1, 0, a], 0.0015); }
   b.ball(B.chest, [am[0], am[1] + 0.05, am[2] - 0.004], 0.01, BRASS, undefined, 6);
   // arms: thick, painted, greedy hands
   for (const sx of [1, -1] as Side[]) {
@@ -384,9 +390,9 @@ function chief(b: MiniBuilder): void {
   const rim = (k: number): V3 => { const ax = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(tH, 0, roll)); return [hc[0] + ax.x * k, hc[1] + ax.y * k, hc[2] + ax.z * k]; };
   b.geo(B.head, G.torus(hr * sin(1.62) + 0.001, 0.0115, 6, 28), rim(hr * cos(1.62)), BRASS, [PI / 2 + tH, 0, 0]);
   b.geo(B.head, G.torus(hr * sin(1.2), 0.006, 5, 24), rim(hr * cos(1.2)), { ...STOLEN, color: '#69738a' }, [PI / 2 + tH, 0, 0]);
-  b.box(B.head, rim(hr * 0.985), [0.02, 0.04, 0.24], BRASS, [tH, 0, roll], 0.008);                                              // crest fin
+  bx(b, B.head, rim(hr * 0.985), [0.02, 0.04, 0.24], BRASS, [tH, 0, roll], 0.008);                                              // crest fin
   stick(b, B.head, G.sphere(1, 10, 8), hc, dirYP(-0.9, 0.55), hr - 0.004, { color: '#4b5464', rough: 0.6, metal: 0.5, zen: 0.2 }, [0.05, 0.04, 0.008]); // dent
-  stick(b, B.head, G.rbox(0.07, 0.05, 0.01, 0.004), hc, dirYP(-2.4, 0.5), hr - 0.001, SCRAP_DK, 1, false, 0.3);                // riveted patch
+  stick(b, B.head, rb(0.07, 0.05, 0.01, 0.004), hc, dirYP(-2.4, 0.5), hr - 0.001, SCRAP_DK, 1, false, 0.3);                // riveted patch
   for (let i = 0; i < 5; i++) stick(b, B.head, G.sphere(0.009, 6, 5), hc, dirYP(-1.3 + i * 0.65, 0.14), hr, BRASS);
   tube(b, B.head, [P(0.14, 0.085, -0.01), P(0.215, 0.1, -0.005), P(0.262, 0.155, 0.005), P(0.262, 0.235, 0.02)], (t) => 0.036 - 0.03 * t, { color: '#6e5a40', top: '#d6c8a2', rough: 0.55, zen: 0.3, vary: 0.04 }, 7, 4);
   b.ring(B.head, P(0.165, 0.09, -0.008), 0.034, 0.008, ROPE, [0, PI / 2, 0.15]);
@@ -395,8 +401,8 @@ function chief(b: MiniBuilder): void {
   // …with the price tag still on it
   const tagSkin = (p: THREE.Vector3): [number, number, number, number] => { const t = clamp01((c[1] + 0.1 - p.y) / 0.1) * 0.8; return [B.head, 1 - t, B.aux, t]; };
   b.add(G.tube([P(0.235, 0.125, 0.012), P(0.243, 0.06, 0.03), P(0.24, 0.012, 0.036)], 0.0035, 4, 3), { ...ROPE, skin: tagSkin });
-  b.add(G.rbox(0.05, 0.062, 0.006, 0.002), { color: '#d9c9a0', top: '#efe4c4', rough: 0.8, zen: 0.3, vary: 0.03, pos: P(0.238, -0.022, 0.038), rot: [0.1, 0.25, 0.12], skin: tagSkin });
-  for (let i = 0; i < 2; i++) b.add(G.rbox(0.026 - i * 0.008, 0.005, 0.004, 0.001), { color: '#5a4630', rough: 0.8, vary: 0, pos: P(0.2385, -0.022 - i * 0.014, 0.0425), rot: [0.1, 0.25, 0.12], skin: tagSkin });
+  b.add(rb(0.05, 0.062, 0.006, 0.002), { color: '#d9c9a0', top: '#efe4c4', rough: 0.8, zen: 0.3, vary: 0.03, pos: P(0.238, -0.022, 0.038), rot: [0.1, 0.25, 0.12], skin: tagSkin });
+  for (let i = 0; i < 2; i++) b.add(rb(0.026 - i * 0.008, 0.005, 0.004, 0.001), { color: '#5a4630', rough: 0.8, vary: 0, pos: P(0.2385, -0.022 - i * 0.014, 0.0425), rot: [0.1, 0.25, 0.12], skin: tagSkin });
   // a ragged crimson crest trailing from the fin
   const crestSkin = (p: THREE.Vector3): [number, number, number, number] => { const t = clamp01((-(p.z - c[2]) - 0.1) / 0.2) * 0.85; return [B.head, 1 - t, B.aux, t]; };
   b.add(G.tube([P(0, 0.2, -0.07), P(0, 0.225, -0.15), P(0.01, 0.17, -0.24), P(0.02, 0.07, -0.285), P(0.02, -0.02, -0.28)], (t) => 0.016 + 0.022 * sin(t * PI) * (1 - t * 0.4), 7, 4), { ...RAG, vary: 0.08, skin: crestSkin });
@@ -410,7 +416,7 @@ function chief(b: MiniBuilder): void {
   const hole: [number, number][] = []; for (let i = 0; i < 8; i++) hole.push([0.345 + cos(i * PI / 4) * 0.017, -0.012 + sin(i * PI / 4) * 0.017]);
   b.add(G.extrude(cl, 0.022, 0.007, [hole]), { ...SCRAP, bone: B.handR, matrix: heldM(h, 0.03) });
   b.add(G.extrude([[0.13, 0.078], [0.2, 0.092], [0.38, 0.086], [0.395, 0.075], [0.365, 0.112], [0.29, 0.118], [0.272, 0.094], [0.252, 0.116], [0.16, 0.108], [0.118, 0.07]], 0.0235, 0.004), { color: '#b3b9c2', top: '#e4e8ee', metal: 0.8, rough: 0.42, zen: 0.3, vary: 0, bone: B.handR, matrix: heldM(h, 0.03) });
-  b.box(B.handR, [h[0], h[1] + 0.03, h[2] + 0.24], [0.026, 0.02, 0.2], SCRAP_DK, undefined, 0.006);                             // spine bar
+  bx(b, B.handR, [h[0], h[1] + 0.03, h[2] + 0.24], [0.026, 0.02, 0.2], SCRAP_DK, undefined, 0.006);                             // spine bar
   for (const [dy, dz, k] of [[-0.03, 0.19, 1], [-0.06, 0.3, 0.8], [0.0, 0.36, 0.7]] as V3[]) b.ball(B.handR, [h[0], h[1] + dy, h[2] + dz], [0.0125, 0.02 * k, 0.03 * k], RUSTY, undefined, 6);
   b.s.pop();
 }
@@ -427,12 +433,12 @@ const CHIEF_JOINTS = {
 const BONE: O = { color: '#b3a686', top: '#e8dfc4', rough: 0.58, zen: 0.42, ao: 0.18, vary: 0.04 };
 const BONE_DK: O = { color: '#8a7f62', top: '#b8ad8e', rough: 0.65, zen: 0.35, vary: 0.04 };
 const VOID: O = { color: '#14161b', rough: 0.9, zen: 0.05, vary: 0 };
-const BRONZE: O = { color: '#514527', top: '#84764a', metal: 0.66, rough: 0.56, zen: 0.45, vary: 0.05 };
+const BRONZE: O = { color: '#4d4430', top: '#7d7250', metal: 0.66, rough: 0.56, zen: 0.45, vary: 0.05 };
 const BRONZE_DK: O = { color: '#3d331e', top: '#5f5330', metal: 0.65, rough: 0.55, zen: 0.4, vary: 0.05 };
 const VERD: O = { color: '#3d7668', top: '#74ad9a', metal: 0.25, rough: 0.72, zen: 0.4, vary: 0.08 };
 const TEAL: O = { color: '#1c4a50', top: '#2f6a6c', rough: 0.8, zen: 0.5, ao: 0.3, vary: 0.07 };
 const TEAL_DK: O = { color: '#173e44', top: '#265a5e', rough: 0.82, zen: 0.5, ao: 0.3, vary: 0.07 };
-const EMBER: O = { color: '#4fe0cc', rough: 0.3, glow: 1.2, vary: 0 };
+const EMBER: O = { color: '#4fe0cc', rough: 0.3, glow: 0.9, vary: 0 };
 
 /** a hanging strip of cloth: path(t) gives [y, z] from top (t = 0) to hem (t = 1); the hem is tattered */
 function strip(b: MiniBuilder, o: { x: number; w0: number; w1: number; path: (t: number) => [number, number]; rag?: number; yaw?: number; thick?: number; seed?: number }, opts: O): void {
@@ -485,7 +491,7 @@ function skeleton(b: MiniBuilder): void {
     }
   }
   // ── pelvis
-  b.box(B.hips, [0, 0.412, -0.034], [0.05, 0.07, 0.03], BONE, [0.2, 0, 0], 0.012);
+  bx(b, B.hips, [0, 0.412, -0.034], [0.05, 0.07, 0.03], BONE, [0.2, 0, 0], 0.012);
   for (const sx of [1, -1]) {
     b.ball(B.hips, [sx * 0.068, 0.428, -0.008], [0.056, 0.046, 0.017], BONE, [0.35, sx * 0.55, sx * 0.3], 12);                 // iliac wing
     b.ball(B.hips, [sx * 0.074, 0.4, 0.002], 0.031, BONE_DK, undefined, 8);
@@ -496,7 +502,7 @@ function skeleton(b: MiniBuilder): void {
   for (let i = 0; i < 9; i++) {
     const y = 0.44 + i * 0.031, z = -0.034 + 0.014 * sin((i / 8) * PI), bone = y < 0.47 ? B.hips : y < 0.56 ? B.spine : B.chest;
     b.cyl(bone, [0, y, z], 0.019, 0.021, 0.02, BONE, undefined, 8);
-    b.box(bone, [0, y, z - 0.024], [0.01, 0.014, 0.026], BONE_DK, [0.5, 0, 0], 0.004);
+    bx(b, bone, [0, y, z - 0.024], [0.01, 0.014, 0.026], BONE_DK, [0.5, 0, 0], 0.004);
   }
   for (let i = 0; i < 3; i++) b.cyl(B.head, [0, 0.712 + i * 0.026, -0.014 + i * 0.004], 0.017, 0.018, 0.018, BONE, undefined, 8);
   // ── ribcage: five pairs curving from the spine to the breastbone
@@ -506,11 +512,11 @@ function skeleton(b: MiniBuilder): void {
     if (full === 1) pts.push([sx * 0.02, y - 0.036, d]);
     tube(b, B.chest, pts, (t) => 0.0115 - 0.003 * t, BONE, 6, 4);
   }
-  b.box(B.chest, [0, 0.612, 0.089], [0.036, 0.11, 0.016], BONE, [-0.12, 0, 0], 0.007);                                         // breastbone
+  bx(b, B.chest, [0, 0.612, 0.089], [0.036, 0.11, 0.016], BONE, [-0.12, 0, 0], 0.007);                                         // breastbone
   b.ball(B.chest, [0, 0.672, 0.074], [0.026, 0.016, 0.014], BONE, undefined, 8);
   for (const sx of [1, -1]) {
     tube(b, B.chest, [[sx * 0.014, 0.676, 0.072], [sx * 0.075, 0.694, 0.045], [sx * 0.142, 0.682, 0.004]], 0.0105, BONE, 6, 4); // collarbone
-    b.ball(B.chest, [sx * 0.082, 0.636, -0.066], [0.034, 0.05, 0.01], BONE_DK, [0.15, -sx * 0.35, sx * 0.3], 10);           // shoulder blade
+    b.ball(B.chest, [sx * 0.082, 0.636, -0.066], [0.027, 0.042, 0.009], BONE_DK, [0.15, -sx * 0.35, sx * 0.3], 10);           // shoulder blade
   }
   // ── arms
   for (const sx of [1, -1] as Side[]) {
@@ -533,14 +539,14 @@ function skeleton(b: MiniBuilder): void {
   const clothSkin = (p: THREE.Vector3): [number, number, number, number] => p.y >= 0.56 ? [B.chest, 1, B.spine, 0] : p.y >= 0.47 ? [B.chest, (p.y - 0.47) / 0.09, B.spine, 1 - (p.y - 0.47) / 0.09] : [B.spine, clamp01((p.y - 0.4) / 0.07), B.hips, 1 - clamp01((p.y - 0.4) / 0.07)];
   b.ring(B.chest, [0, 0.694, 0.004], 0.072, 0.02, TEAL, [PI / 2 + 0.16, 0, 0], [1.3, 1.05, 0.9]);
   strip(b, { x: 0.034, w0: 0.1, w1: 0.086, rag: 0.05, seed: 1.3, path: (t) => [0.7 - t * 0.37, 0.07 + 0.042 * sin(clamp01(t * 2.2) * PI * 0.5) - 0.03 * t * t] }, { ...TEAL, skin: clothSkin });
-  b.box(B.chest, [0.036, 0.612, 0.119], [0.03, 0.03, 0.006], { color: '#8fc2b6', top: '#b5dcd0', rough: 0.7, vary: 0.02 }, [-0.1, 0, PI / 4], 0.002); // the vigil's lozenge, faded
+  bx(b, B.chest, [0.036, 0.612, 0.119], [0.03, 0.03, 0.006], { color: '#8fc2b6', top: '#b5dcd0', rough: 0.7, vary: 0.02 }, [-0.1, 0, PI / 4], 0.002); // the vigil's lozenge, faded
   b.cyl(B.chest, [0.036, 0.572, 0.117], 0.007, 0.007, 0.03, { color: '#8fc2b6', rough: 0.7, vary: 0.02 }, [-0.05, 0, 0], 5);
   strip(b, { x: -0.03, w0: 0.07, w1: 0.05, rag: 0.05, seed: 4.1, yaw: PI, path: (t) => [0.69 - t * 0.2, 0.062 + 0.03 * sin(t * PI * 0.5)] }, { ...TEAL_DK, bone: B.chest });
-  b.cape({ color: '#173e44', lining: '#2a6266', yTop: 0.69, yBot: 0.26, wTop: 0.22, wBot: 0.3, zTop: -0.075, zBot: -0.14, folds: 3, ragged: 0.06 });
+  b.cape({ color: '#173e44', lining: '#2a6266', yTop: 0.69, yBot: 0.26, wTop: 0.25, wBot: 0.31, zTop: -0.075, zBot: -0.14, folds: 3, ragged: 0.06 });
   // belt riding the hip bones, with rags that trail on the aux2 bone
   b.ring(B.hips, [0, 0.452, -0.004], 0.082, 0.012, HIDE_DK, [PI / 2 + 0.1, 0, 0.05], [1.1, 0.82, 1]);
-  b.box(B.hips, [-0.012, 0.444, 0.066], [0.036, 0.034, 0.012], BRONZE, [0.1, 0, 0.05], 0.005);
-  b.box(B.hips, [-0.012, 0.444, 0.07], [0.016, 0.016, 0.012], VERD, [0.1, 0, 0.05], 0.004);
+  bx(b, B.hips, [-0.012, 0.444, 0.066], [0.036, 0.034, 0.012], BRONZE, [0.1, 0, 0.05], 0.005);
+  bx(b, B.hips, [-0.012, 0.444, 0.07], [0.016, 0.016, 0.012], VERD, [0.1, 0, 0.05], 0.004);
   const ragSkin = (p: THREE.Vector3): [number, number, number, number] => { const t = clamp01((0.43 - p.y) / 0.18) * 0.8; return [B.hips, 1 - t, B.aux2, t]; };
   strip(b, { x: 0, w0: 0.075, w1: 0.06, rag: 0.05, seed: 2.2, yaw: PI - 0.5, path: (t) => [0.45 - t * 0.22, 0.082 + 0.02 * t] }, { ...TEAL, skin: ragSkin });
   strip(b, { x: 0, w0: 0.06, w1: 0.04, rag: 0.04, seed: 5.2, yaw: PI + 0.75, path: (t) => [0.45 - t * 0.15, 0.084 + 0.016 * t] }, { ...TEAL_DK, skin: ragSkin });
@@ -564,20 +570,23 @@ function skeleton(b: MiniBuilder): void {
   b.ball(H, P(0, -0.134, 0.082), [0.034, 0.018, 0.022], BONE, undefined, 8);                                                   // chin
   for (let i = 0; i < 7; i++) {
     const a = (i - 3) * 0.2, x = sin(a) * 0.064, z = 0.036 + cos(a) * 0.07;
-    if (i !== 5) b.box(H, P(x, -0.086, z), [0.0145, 0.022, 0.011], TOOTH, [0, a, 0], 0.004);
-    if (i !== 1) b.box(H, P(x * 0.95, -0.112, z - 0.004), [0.0135, 0.018, 0.01], TOOTH, [0, a, 0], 0.004);
+    if (i !== 5) bx(b, H, P(x, -0.086, z), [0.0145, 0.022, 0.011], TOOTH, [0, a, 0], 0.004);
+    if (i !== 1) bx(b, H, P(x * 0.95, -0.112, z - 0.004), [0.0135, 0.018, 0.01], TOOTH, [0, a, 0], 0.004);
   }
   tube(b, H, [P(0.03, 0.1, 0.07), P(0.045, 0.07, 0.092), P(0.036, 0.05, 0.103), P(0.05, 0.036, 0.1)], 0.003, { color: '#5a5240', rough: 0.8, vary: 0 }, 4, 2); // old crack
   // open bronze helm of the Vigil, green with age; one cheek-plate left
   const hc: V3 = P(0, 0.022, -0.01), hr = 0.127, tH = -0.2, th = 1.42;
   b.geo(H, new THREE.SphereGeometry(hr, 20, 12, 0, PI * 2, 0, th), hc, BRONZE, [tH, 0, 0]);
   b.geo(H, G.torus(hr * sin(th) + 0.001, 0.0105, 6, 26), [hc[0], hc[1] + hr * cos(th) * cos(tH), hc[2] + hr * cos(th) * sin(tH)], VERD, [PI / 2 + tH, 0, 0]);
-  b.box(H, [hc[0], hc[1] + hr * cos(tH) - 0.004, hc[2] + hr * sin(tH)], [0.016, 0.03, 0.2], BRONZE_DK, [tH, 0, 0], 0.007);     // crest ridge
-  b.box(H, P(-0.108, -0.04, 0.022), [0.014, 0.1, 0.075], BRONZE, [0, 0.1, -0.08], 0.009);
-  b.box(H, P(-0.113, -0.085, 0.022), [0.012, 0.016, 0.076], VERD, [0, 0.1, -0.08], 0.004);
-  b.box(H, P(0.106, 0.012, 0.02), [0.016, 0.024, 0.03], BRONZE_DK, undefined, 0.005);                                          // the other hinge, empty
-  for (const [yw, pt, sw, sh] of [[0.75, 0.42, 0.022, 0.06], [0.3, 0.3, 0.014, 0.04], [-0.5, 0.5, 0.026, 0.05], [-1.2, 0.3, 0.016, 0.045], [2.4, 0.4, 0.03, 0.07], [3.2, 0.3, 0.018, 0.05], [-2.0, 0.34, 0.024, 0.055], [1.5, 0.36, 0.02, 0.05], [0.1, 1.0, 0.04, 0.03]] as [number, number, number, number][]) stick(b, H, G.sphere(1, 8, 6), hc, new THREE.Vector3(...dirYP(yw, pt)).applyEuler(new THREE.Euler(tH, 0, 0)).toArray() as V3, hr - 0.002, VERD, [sw, sh, 0.005]);
-  for (let i = 0; i < 6; i++) stick(b, H, G.sphere(0.007, 6, 5), hc, new THREE.Vector3(...dirYP(i * 1.05 + 0.4, 0.2)).applyEuler(new THREE.Euler(tH, 0, 0)).toArray() as V3, hr, BRONZE_DK);
+  bx(b, H, [hc[0], hc[1] + hr * cos(tH) - 0.004, hc[2] + hr * sin(tH)], [0.016, 0.03, 0.2], BRONZE_DK, [tH, 0, 0], 0.007);     // crest ridge
+  bx(b, H, P(-0.108, -0.04, 0.022), [0.014, 0.1, 0.075], BRONZE, [0, 0.1, -0.08], 0.009);
+  bx(b, H, P(-0.113, -0.085, 0.022), [0.012, 0.016, 0.076], VERD, [0, 0.1, -0.08], 0.004);
+  bx(b, H, P(0.106, 0.012, 0.02), [0.016, 0.024, 0.03], BRONZE_DK, undefined, 0.005);                                          // the other hinge, empty
+  const PATINA: O = { color: '#44685a', top: '#6a9482', metal: 0.3, rough: 0.72, zen: 0.4, vary: 0.1 };
+  const hd = (yw: number, pt: number): V3 => new THREE.Vector3(...dirYP(yw, pt)).applyEuler(new THREE.Euler(tH, 0, 0)).toArray() as V3;
+  b.geo(H, G.torus(hr * sin(0.95) + 0.001, 0.005, 4, 24), [hc[0], hc[1] + hr * cos(0.95) * cos(tH), hc[2] + hr * cos(0.95) * sin(tH)], PATINA, [PI / 2 + tH, 0, 0]);
+  for (const [yw, pt, sw, sh] of [[0.8, 0.3, 0.03, 0.028], [0.45, 0.22, 0.016, 0.022], [-0.6, 0.34, 0.026, 0.034], [-1.3, 0.2, 0.02, 0.018], [2.3, 0.3, 0.034, 0.03], [3.3, 0.22, 0.02, 0.026], [-2.2, 0.3, 0.024, 0.03], [1.5, 0.24, 0.022, 0.02], [0.2, 0.95, 0.028, 0.02], [-0.9, 0.8, 0.018, 0.024]] as [number, number, number, number][]) stick(b, H, jitter(G.sphere(1, 8, 6), 0.25, yw * 7, 2.5), hc, hd(yw, pt), hr - 0.003, PATINA, [sw, sh, 0.006]);
+  for (let i = 0; i < 6; i++) stick(b, H, G.sphere(0.007, 6, 5), hc, hd(i * 1.05 + 0.4, 0.1), hr, BRONZE_DK);
   b.add(G.tube([[0, c[1] + 0.145, -0.06], [0, c[1] + 0.165, -0.12], [0.006, c[1] + 0.12, -0.18], [0.01, c[1] + 0.04, -0.2], [0.012, c[1] - 0.03, -0.19]], (t) => 0.012 + 0.018 * sin(t * PI) * (1 - 0.5 * t), 6, 4), { ...TEAL, skin: (p) => { const t = clamp01((-p.z - 0.07) / 0.14) * 0.85; return [H, 1 - t, B.aux, t]; } });
   // one pauldron, on the sword shoulder
   b.ball(B.chest, [-0.172, 0.702, 0], [0.084, 0.058, 0.088], BRONZE, [0, 0, 0.35], 14);
@@ -589,21 +598,21 @@ function skeleton(b: MiniBuilder): void {
   const shM = (dx: number) => new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)).setPosition(sh[0] + dx, sh[1], sh[2]);
   b.add(G.extrude(roundBitten(0.168), 0.022, 0.007), { ...BRONZE, bone: B.foreL, matrix: shM(0) });
   b.add(G.extrude(roundBitten(0.14), 0.02, 0.005), { color: '#27565a', top: '#3d7f7c', rough: 0.7, zen: 0.45, vary: 0.08, bone: B.foreL, matrix: shM(0.01) });
-  for (const dz of [-0.07, -0.002, 0.066]) b.box(B.foreL, [sh[0] + 0.019, sh[1] + (dz > 0 ? 0.01 : 0), sh[2] + dz], [0.006, dz > 0 ? 0.2 : 0.25, 0.006], { color: '#143236', rough: 0.9, vary: 0 }, undefined, 0.002);
+  for (const dz of [-0.07, -0.002, 0.066]) bx(b, B.foreL, [sh[0] + 0.019, sh[1] + (dz > 0 ? 0.01 : 0), sh[2] + dz], [0.006, dz > 0 ? 0.2 : 0.25, 0.006], { color: '#143236', rough: 0.9, vary: 0 }, undefined, 0.002);
   b.ball(B.foreL, [sh[0] + 0.02, sh[1], sh[2]], [0.026, 0.048, 0.048], BRONZE, undefined, 12);                                  // boss
   b.cyl(B.foreL, [sh[0] + 0.02, sh[1], sh[2]], 0.062, 0.066, 0.01, VERD, [0, 0, -PI / 2], 14);
   b.ball(B.foreL, [sh[0] + 0.044, sh[1], sh[2]], 0.012, BRONZE_DK, undefined, 6);
   for (let i = 0; i < 9; i++) { const a = i * (PI * 2 / 9) + 0.2; if (Math.abs(a - 1.6 - PI * 1.15) < 0.4) continue; b.ball(B.foreL, [sh[0] + 0.013, sh[1] + sin(a) * 0.154, sh[2] + cos(a) * 0.154], 0.0095, i % 3 ? BRONZE_DK : VERD, undefined, 6); }
   for (const [dy, dz, k] of [[0.08, 0.06, 1], [-0.07, -0.08, 0.8], [0.03, -0.1, 0.7]] as V3[]) b.ball(B.foreL, [sh[0] + 0.02, sh[1] + dy, sh[2] + dz], [0.005, 0.03 * k, 0.024 * k], { color: '#6fae9c', rough: 0.8, vary: 0.05 }, undefined, 6); // flaking paint
   b.cap(B.foreL, [sh[0] + 0.02, sh[1] + 0.07, sh[2] - 0.05], [sh[0] + 0.09, sh[1] + 0.1, sh[2] - 0.065], 0.006, 0.006, WOODY, 5);    // a broken arrow, still lodged
-  b.box(B.foreL, [sh[0] - 0.03, sh[1] + 0.03, sh[2] - 0.05], [0.05, 0.02, 0.014], HIDE_DK, undefined, 0.004);                     // enarmes
-  b.box(B.foreL, [sh[0] - 0.03, sh[1] - 0.06, sh[2] + 0.03], [0.05, 0.02, 0.014], HIDE_DK, undefined, 0.004);
+  bx(b, B.foreL, [sh[0] - 0.03, sh[1] + 0.03, sh[2] - 0.05], [0.05, 0.02, 0.014], HIDE_DK, undefined, 0.004);                     // enarmes
+  bx(b, B.foreL, [sh[0] - 0.03, sh[1] - 0.06, sh[2] + 0.03], [0.05, 0.02, 0.014], HIDE_DK, undefined, 0.004);
   // ── notched bronze falchion: grip along +z, edge down
   b.s.push([J.handR[0], J.handR[1] - 0.03, J.handR[2] + 0.004], [0, -0.3, 0]);
   const h: V3 = [0, 0, 0];
   b.cyl(B.handR, [0, 0, 0.004], 0.0115, 0.0125, 0.11, HIDE_DK, [PI / 2, 0, 0], 7);
   b.ball(B.handR, [0, 0, -0.062], [0.02, 0.022, 0.018], BRONZE, undefined, 8);
-  b.box(B.handR, [0, 0.004, 0.064], [0.028, 0.09, 0.02], BRONZE, [0.12, 0, 0], 0.007);
+  bx(b, B.handR, [0, 0.004, 0.064], [0.028, 0.09, 0.02], BRONZE, [0.12, 0, 0], 0.007);
   b.ball(B.handR, [0, 0.052, 0.07], 0.013, VERD, undefined, 6);
   const fal: [number, number][] = [[0, -0.017], [0.27, -0.022], [0.325, -0.046], [0.43, 0.004], [0.4, 0.044], [0.33, 0.062], [0.262, 0.06], [0.246, 0.042], [0.228, 0.058], [0.13, 0.048], [0.114, 0.032], [0.096, 0.044], [0, 0.03]];
   b.add(G.extrude(fal, 0.013, 0.0045), { ...BRONZE, bone: B.handR, matrix: heldM(h, 0.07) });
@@ -643,11 +652,11 @@ function sprite(b: MiniBuilder, gentle: boolean): void {
   const MASK: O = gentle ? { color: '#cfc2a2', top: '#f1e9d2', rough: 0.7, zen: 0.3, vary: 0.03 } : { color: '#a09274', top: '#d0c3a0', rough: 0.7, zen: 0.3, vary: 0.03 };
   const LEAF: O[] = gentle
     ? [{ color: '#547a3a', top: '#8eae56', rough: 0.75, zen: 0.45, vary: 0.08 }, { color: '#6c8c40', top: '#a8bf62', rough: 0.75, zen: 0.45, vary: 0.08 }, { color: '#b08a3c', top: '#dcb85c', rough: 0.75, zen: 0.45, vary: 0.06 }]
-    : [{ color: '#2c4a36', top: '#4a7450', rough: 0.75, zen: 0.45, vary: 0.08 }, { color: '#33584c', top: '#55806a', rough: 0.75, zen: 0.45, vary: 0.08 }, { color: '#7c3524', top: '#ad5530', rough: 0.75, zen: 0.45, vary: 0.06 }];
+    : [{ color: '#2c4a36', top: '#4a7450', rough: 0.75, zen: 0.45, vary: 0.08 }, { color: '#33584c', top: '#55806a', rough: 0.75, zen: 0.45, vary: 0.08 }, { color: '#6a2a20', top: '#8f3c28', rough: 0.75, zen: 0.45, vary: 0.06 }];
   const MOSS: O = gentle ? { color: '#5c7e3a', top: '#94b05a', rough: 0.95, zen: 0.5, vary: 0.12 } : { color: '#3f5c32', top: '#6a8a4c', rough: 0.95, zen: 0.5, vary: 0.12 };
   const THORN: O = { color: '#2c1a14', top: '#8e3a28', rough: 0.55, zen: 0.3, vary: 0.04 };
-  const GLOW: O = { color: gentle ? '#7fe6c6' : '#58dccb', rough: 0.3, glow: 1.5, vary: 0 };
-  const EYE: O = { color: gentle ? '#62d8c0' : '#3fc6bd', top: gentle ? '#9af0d8' : '#7ce8dc', rough: 0.3, glow: 0.8, vary: 0 };
+  const GLOW: O = { color: gentle ? '#7fe6c6' : '#58dccb', rough: 0.3, glow: gentle ? 0.9 : 1.1, vary: 0 };
+  const EYE: O = { color: gentle ? '#62d8c0' : '#3fc6bd', top: gentle ? '#9af0d8' : '#7ce8dc', rough: 0.3, glow: gentle ? 0.3 : 0.4, vary: 0 };
   const HOLLOW: O = { color: '#1a1512', rough: 0.9, zen: 0.05, vary: 0 };
   const lf = (i: number) => LEAF[i % 5 === 3 ? 2 : i % 2];
   const thorn = (bone: number, c: V3, dir: V3, len: number, r = 0.012) => { if (!gentle) stick(b, bone, G.cone(r, len, 5), c, dir, len * 0.4, THORN, 1, true); };
@@ -675,7 +684,7 @@ function sprite(b: MiniBuilder, gentle: boolean): void {
   const sd: V3 = [0, 0.528, 0.064];
   b.ball(B.chest, [sd[0], sd[1], sd[2] - 0.002], [0.047, 0.052, 0.026], HOLLOW, undefined, 12);
   b.ball(B.chest, [sd[0], sd[1], sd[2] + 0.012], [0.021, 0.029, 0.018], GLOW, undefined, 10);
-  b.ball(B.chest, [sd[0] - 0.006, sd[1] + 0.01, sd[2] + 0.026], 0.006, { color: '#f2fffb', rough: 0.3, glow: 1.6, vary: 0 }, undefined, 6);
+  b.ball(B.chest, [sd[0] - 0.006, sd[1] + 0.01, sd[2] + 0.026], 0.006, { color: '#f2fffb', rough: 0.3, glow: 1.2, vary: 0 }, undefined, 6);
   b.geo(B.chest, G.torus(0.05, 0.011, 6, 14), [sd[0], sd[1], sd[2] + 0.004], BARK_DK, [0, 0, 0.3], [0.98, 1.08, 1]);
   tube(b, B.chest, [[-0.045, sd[1] + 0.04, sd[2] + 0.006], [-0.012, sd[1] + 0.008, sd[2] + 0.034], [0.04, sd[1] - 0.045, sd[2] + 0.008]], 0.006, BARK, 5, 3);
   tube(b, B.chest, [[0.046, sd[1] + 0.03, sd[2] + 0.006], [0.02, sd[1] - 0.004, sd[2] + 0.033], [-0.03, sd[1] - 0.05, sd[2] + 0.008]], 0.0055, BARK_DK, 5, 3);
@@ -716,8 +725,8 @@ function sprite(b: MiniBuilder, gentle: boolean): void {
     const tilt = gentle ? sx * 0.12 : -sx * 0.34;
     b.ball(H, P(sx * 0.05, -0.01, 0.107), [0.04, gentle ? 0.045 : 0.042, 0.016], HOLLOW, [0, sx * 0.32, tilt], 12);
     b.ball(H, P(sx * 0.05, -0.011, 0.114), [0.031, gentle ? 0.037 : 0.032, 0.013], EYE, [0, sx * 0.32, tilt], 12);
-    b.ball(H, P(sx * 0.052, -0.014, 0.123), [0.014, gentle ? 0.018 : 0.015, 0.007], { ...GLOW, color: '#b8fff2' }, [0, sx * 0.32, tilt], 8);
-    b.ball(H, P(sx * 0.05 - 0.012, 0.004, 0.126), 0.006, { color: '#ffffff', rough: 0.3, glow: 1.2, vary: 0 }, undefined, 6);
+    b.ball(H, P(sx * 0.052, -0.014, 0.123), [0.014, gentle ? 0.018 : 0.015, 0.007], { ...GLOW, color: '#b8fff2', glow: 0.75 }, [0, sx * 0.32, tilt], 8);
+    b.ball(H, P(sx * 0.05 - 0.012, 0.004, 0.126), 0.006, { color: '#ffffff', rough: 0.3, glow: 0.6, vary: 0 }, undefined, 6);
     // twig brows carry the mood: knotted and low for the Thornling, lifted and anxious for the shy one
     if (gentle) tube(b, H, [P(sx * 0.02, 0.05, 0.118), P(sx * 0.05, 0.052, 0.112), P(sx * 0.085, 0.036, 0.094)], (t) => 0.008 - 0.004 * t, BARK_DK, 5, 3);
     else { tube(b, H, [P(sx * 0.012, 0.016, 0.128), P(sx * 0.05, 0.04, 0.118), P(sx * 0.098, 0.066, 0.09)], (t) => 0.0085 + 0.004 * t, BARK_DK, 5, 3); thorn(H, P(sx * 0.098, 0.066, 0.09), [sx * 0.6, 0.75, 0.2], 0.04, 0.009); }
@@ -762,6 +771,174 @@ const SPIRIT_JOINTS = {
   cape1: [0, 0.6, -0.07], cape2: [0, 0.44, -0.12], aux: [0, 1.0, -0.02], aux2: [0, 0.35, -0.04],
 } satisfies Partial<Record<keyof typeof B, V3>>;
 
+// ───────────────────────── The Stonebound Sentinel, Last Keeper of the Lantern ─────────────────────────
+const GRAN: O = { color: '#646873', top: '#989ca6', rough: 0.9, flat: true, zen: 0.5, ao: 0.28, vary: 0.1 };
+const GRAN_DK: O = { color: '#474b56', top: '#6b6f7a', rough: 0.92, flat: true, zen: 0.5, ao: 0.28, vary: 0.1 };
+const GRAN_LT: O = { color: '#7c7f88', top: '#b2b4ba', rough: 0.88, flat: true, zen: 0.5, ao: 0.22, vary: 0.08 };
+const OLDBRASS: O = { color: '#6a5730', top: '#a58e50', metal: 0.72, rough: 0.5, zen: 0.45, vary: 0.05 };
+const OLDBRASS_DK: O = { color: '#4a3e24', top: '#75643a', metal: 0.68, rough: 0.55, zen: 0.4, vary: 0.05 };
+const SEAM: O = { color: '#9670f2', rough: 0.4, glow: 1.3, vary: 0 };
+const SEAM_HOT: O = { color: '#b9a0ff', rough: 0.4, glow: 1.5, vary: 0 };
+const CORE: O = { color: '#dccdff', rough: 0.3, glow: 2.2, vary: 0 };
+const CRACK: O = { color: '#25272e', rough: 0.95, zen: 0.05, vary: 0 };
+const STMOSS: O = { color: '#4a6436', top: '#7c9450', rough: 0.95, zen: 0.5, vary: 0.12 };
+const BANNER: O = { color: '#3d3358', top: '#5f5284', rough: 0.82, zen: 0.5, ao: 0.3, vary: 0.07 };
+
+function sentinel(b: MiniBuilder): void {
+  const J = b.J;
+  let seed = 1;
+  /** a hewn granite block; `tp` tapers x/z from bottom (tp[0]) to top (tp[1]) */
+  const blk = (bone: number, c: V3, size: V3, o: O = GRAN, rot?: V3, tp?: [number, number], chip = 0.011): void => {
+    let g = block(size[0], size[1], size[2], seed++ * 1.37, chip, Math.min(0.02, size[0] * 0.16, size[1] * 0.16, size[2] * 0.16));
+    if (tp) g = taper(g, (t) => tp[0] + (tp[1] - tp[0]) * t);
+    b.geo(bone, g, c, o, rot);
+  };
+  const band = (bone: number, c: V3, size: V3, rot?: V3, o: O = OLDBRASS): void => { bx(b, bone, c, size, o, rot, 0.006); };
+  const stud = (bone: number, c: V3, r = 0.014): void => { b.ball(bone, c, r, OLDBRASS, undefined, 6); };
+  const crack = (bone: number, pts: V3[]): void => tube(b, bone, pts, 0.0038, CRACK, 4, 2);
+  const moss = (bone: number, c: V3, r: V3, sd: number): void => fur(b, bone, c, r, sd, STMOSS, 3);
+
+  // ── legs: pillars
+  for (const sx of [1, -1] as Side[]) {
+    const L = sx > 0 ? J.legL : J.legR, S = sx > 0 ? J.shinL : J.shinR, bl = sx > 0 ? B.legL : B.legR, bs = sx > 0 ? B.shinL : B.shinR;
+    blk(bl, [L[0] + sx * 0.006, 0.305, 0], [0.15, 0.155, 0.16], GRAN, [0, sx * 0.08, 0], [0.9, 1.04]);
+    band(bl, [L[0] + sx * 0.006, 0.345, 0], [0.166, 0.026, 0.172], [0, sx * 0.08, 0]);
+    b.geo(bs, G.stone(21 + sx, 0.125, 0.1, 0.13, 1, 0.12), S, GRAN_DK);                                                          // knee joint
+    b.geo(bs, G.torus(0.061, 0.0042, 4, 12), [S[0], S[1] + 0.006, S[2]], SEAM, [PI / 2, 0, 0], [1, 1.04, 1]);
+    blk(bs, [S[0], S[1] + 0.004, 0.07], [0.1, 0.085, 0.05], GRAN_LT, [0.1, 0, 0]);                                              // kneecap
+    stud(bs, [S[0], S[1] + 0.008, 0.098], 0.017);
+    blk(bs, [S[0], 0.126, 0.004], [0.15, 0.13, 0.165], GRAN_DK, [0, sx * 0.05, 0], [1.14, 0.9]);
+    band(bs, [S[0], 0.09, 0.004], [0.176, 0.026, 0.19], [0, sx * 0.05, 0]);
+    blk(bs, [S[0], 0.034, 0.03], [0.19, 0.068, 0.25], GRAN, [0, sx * 0.05, 0]);
+    for (let i = -1; i <= 1; i++) blk(bs, [S[0] + i * 0.062, 0.028, 0.165], [0.056, 0.05, 0.05], GRAN_LT, [0, i * 0.12, 0], undefined, 0.006);
+    band(bs, [S[0], 0.064, 0.08], [0.196, 0.02, 0.05], [0.1, sx * 0.05, 0], OLDBRASS_DK);
+    // a rune on the shin
+    bx(b, bs, [S[0], 0.145, 0.086], [0.005, 0.05, 0.007], SEAM, undefined, 0.002);
+    bx(b, bs, [S[0] + 0.012, 0.158, 0.085], [0.024, 0.005, 0.007], SEAM, [0, 0, 0.6], 0.002);
+    crack(bl, [[L[0] + sx * 0.05, 0.37, 0.084], [L[0] + sx * 0.03, 0.33, 0.086], [L[0] + sx * 0.045, 0.3, 0.086], [L[0] + sx * 0.02, 0.26, 0.084]]);
+  }
+  moss(B.shinL, [J.shinL[0] + 0.03, 0.072, 0.1], [0.06, 0.02, 0.05], 2);
+  moss(B.shinR, [J.shinR[0] - 0.05, 0.072, -0.03], [0.05, 0.02, 0.06], 5);
+  // ── pelvis, belt, the tablet of the oath
+  blk(B.hips, [0, 0.405, 0], [0.3, 0.1, 0.2], GRAN_DK, undefined, [0.9, 1.02]);
+  band(B.hips, [0, 0.432, 0], [0.318, 0.034, 0.218]);
+  for (const sx of [1, -1]) stud(B.hips, [sx * 0.1, 0.432, 0.112]);
+  blk(B.hips, [0, 0.335, 0.108], [0.118, 0.175, 0.036], GRAN_LT, [0.08, 0, 0], [0.8, 1.02], 0.007);
+  band(B.hips, [0, 0.41, 0.118], [0.13, 0.03, 0.03], [0.08, 0, 0]);
+  bx(b, B.hips, [0, 0.318, 0.127], [0.005, 0.07, 0.006], SEAM, [0.08, 0, 0], 0.002);
+  for (let i = 0; i < 4; i++) { const a = PI / 4 + i * PI / 2; bx(b, B.hips, [cos(a) * 0.017, 0.384 + sin(a) * 0.017, 0.133 + sin(a) * 0.0014], [0.03, 0.005, 0.006], SEAM, [0.08, 0, a + PI / 2], 0.002); }
+  // a length of broken chain at the hip, trailing on the aux2 bone
+  const chSkin = (p: THREE.Vector3): [number, number, number, number] => { const t = clamp01((0.41 - p.y) / 0.16) * 0.85; return [B.hips, 1 - t, B.aux2, t]; };
+  for (let i = 0; i < 5; i++) b.add(G.torus(0.02, 0.0065, 5, 10), { ...OLDBRASS_DK, pos: [-0.166, 0.405 - i * 0.032, -0.03], rot: [0, i % 2 ? PI / 2 : 0.2, 0], skin: chSkin });
+  // ── waist: a narrow block floating on the violet fire inside
+  bx(b, B.spine, [0, 0.482, 0], [0.2, 0.08, 0.14], SEAM, undefined, 0.006);
+  blk(B.spine, [0, 0.482, 0], [0.235, 0.07, 0.17], GRAN);
+  // ── chest: one great keystone with a rune-carved plate and the core
+  blk(B.chest, [0, 0.632, -0.005], [0.42, 0.215, 0.25], GRAN, undefined, [0.72, 1.0], 0.012);
+  blk(B.chest, [0, 0.69, -0.115], [0.3, 0.15, 0.1], GRAN_DK, [-0.15, 0, 0]);                                                    // back hump
+  blk(B.chest, [0, 0.64, 0.118], [0.235, 0.17, 0.034], GRAN_LT, [-0.04, 0, 0], [0.82, 1.0], 0.007);
+  const core: V3 = [0, 0.645, 0.134];
+  b.cyl(B.chest, core, 0.058, 0.058, 0.02, OLDBRASS, [PI / 2, 0, 0], 8);
+  b.geo(B.chest, G.torus(0.056, 0.012, 5, 8), [core[0], core[1], core[2] + 0.008], OLDBRASS, [0, 0, PI / 8]);
+  b.cyl(B.chest, [core[0], core[1], core[2] + 0.008], 0.043, 0.043, 0.012, { color: '#3a2f5c', rough: 0.6, zen: 0.1, vary: 0 }, [PI / 2, 0, 0], 8);
+  b.ball(B.chest, [core[0], core[1], core[2] + 0.01], [0.021, 0.021, 0.012], CORE, undefined, 12);
+  for (let i = 0; i < 4; i++) { const a = PI / 4 + i * PI / 2; stud(B.chest, [core[0] + cos(a) * 0.058, core[1] + sin(a) * 0.058, core[2] + 0.016], 0.009); }
+  // rune seams running out from the core
+  for (const sx of [1, -1]) {
+    bx(b, B.chest, [sx * 0.088, 0.645, 0.137], [0.04, 0.0048, 0.006], SEAM_HOT, undefined, 0.002);
+    bx(b, B.chest, [sx * 0.104, 0.662, 0.137], [0.0048, 0.034, 0.006], SEAM, undefined, 0.002);
+    bx(b, B.chest, [sx * 0.05, 0.585, 0.134], [0.0048, 0.04, 0.006], SEAM, [0, 0, sx * 0.5], 0.002);
+    bx(b, B.chest, [sx * 0.048, 0.706, 0.137], [0.03, 0.0048, 0.006], SEAM, [0, 0, sx * 0.6], 0.002);
+    // tarnished brass straps binding the keystone
+    band(B.chest, [sx * 0.158, 0.636, 0.118], [0.036, 0.235, 0.02], [0.02, 0, sx * 0.3]);
+    band(B.chest, [sx * 0.165, 0.636, -0.128], [0.036, 0.235, 0.02], [-0.02, 0, sx * 0.3], OLDBRASS_DK);
+    stud(B.chest, [sx * 0.186, 0.72, 0.13]); stud(B.chest, [sx * 0.128, 0.552, 0.118]);
+    // collar stones: the head sits low between them, like a helm in a gorget
+    blk(B.chest, [sx * 0.118, 0.768, -0.012], [0.1, 0.075, 0.2], GRAN_DK, [0, 0, -sx * 0.22]);
+    bx(b, B.chest, [sx * 0.203, 0.632, 0.0], [0.008, 0.0055, 0.2], SEAM, [0, 0, sx * 0.28], 0.002);                                // side seams
+  }
+  blk(B.chest, [0, 0.775, -0.1], [0.2, 0.08, 0.07], GRAN);
+  bx(b, B.chest, [0, 0.528, 0.092], [0.2, 0.0055, 0.008], SEAM, undefined, 0.002);
+  crack(B.chest, [[0.07, 0.72, 0.136], [0.085, 0.69, 0.138], [0.075, 0.665, 0.139], [0.094, 0.63, 0.137]]);
+  crack(B.chest, [[-0.14, 0.74, -0.145], [-0.1, 0.7, -0.165], [-0.115, 0.66, -0.168], [-0.07, 0.63, -0.166]]);
+  moss(B.chest, [0.09, 0.772, -0.13], [0.07, 0.022, 0.05], 3);
+  moss(B.chest, [-0.14, 0.806, -0.02], [0.045, 0.02, 0.07], 7);
+  // ── the lantern-yoke: a broken brass halo that once carried the light
+  const hy: V3 = [0, 0.83, -0.125];
+  b.geo(B.chest, G.torus(0.148, 0.0125, 6, 20, PI * 1.02), hy, OLDBRASS, [0.08, 0, -0.12]);
+  b.geo(B.chest, G.torus(0.148, 0.0125, 6, 6, PI * 0.2), hy, OLDBRASS_DK, [0.08, 0, PI * 1.02 + 0.2]);
+  for (let i = 0; i < 5; i++) { const a = -0.12 + 0.2 + i * 0.68; stick(b, B.chest, G.cone(0.012, 0.05, 4), [hy[0] + cos(a) * 0.148, hy[1] + sin(a) * 0.148, hy[2] - sin(a) * 0.012], [cos(a), sin(a), 0], 0.03, OLDBRASS, 1, true); }
+  b.cap(B.chest, [0.1, 0.76, -0.13], [0.135, 0.8, -0.128], 0.014, 0.012, OLDBRASS_DK, 6);
+  b.cap(B.chest, [-0.1, 0.76, -0.13], [-0.135, 0.79, -0.128], 0.014, 0.012, OLDBRASS_DK, 6);
+  // ── head: a small helm-block with sorrowing eyes
+  const hd: V3 = [J.head[0], J.head[1] + 0.058, J.head[2] + 0.016], H = B.head;
+  const P = (x: number, y: number, z: number): V3 => [hd[0] + x, hd[1] + y, hd[2] + z];
+  blk(H, hd, [0.15, 0.135, 0.155], GRAN_LT, undefined, [1.04, 0.84], 0.008);
+  blk(H, P(0, 0.03, 0.07), [0.158, 0.034, 0.045], GRAN_DK, [0.2, 0, 0], undefined, 0.006);                                     // brow
+  bx(b, H, P(0, -0.002, 0.074), [0.118, 0.036, 0.012], CRACK, undefined, 0.004);                                               // visor shadow
+  for (const sx of [1, -1]) {
+    bx(b, H, P(sx * 0.031, -0.003, 0.08), [0.04, 0.01, 0.008], SEAM_HOT, [0, 0, -sx * 0.3], 0.003);                          // eyes, outer corners lowered
+    bx(b, H, P(sx * 0.079, -0.02, 0.03), [0.014, 0.075, 0.08], OLDBRASS, [0, 0, -sx * 0.06], 0.006);                             // cheek plates
+    stud(H, P(sx * 0.088, 0.0, 0.05), 0.008);
+  }
+  blk(H, P(0, -0.046, 0.066), [0.098, 0.05, 0.04], GRAN, [-0.12, 0, 0], [0.8, 1.0], 0.005);                                     // jaw guard
+  for (let i = -1; i <= 1; i++) bx(b, H, P(i * 0.026, -0.046, 0.088), [0.006, 0.034, 0.006], CRACK, [-0.12, 0, 0], 0.002);     // breath slots
+  band(H, P(0, 0.052, 0), [0.15, 0.02, 0.152]);
+  bx(b, H, P(0, 0.076, -0.01), [0.02, 0.036, 0.11], OLDBRASS, [-0.1, 0, 0], 0.006);
+  bx(b, H, P(0, 0.066, 0.068), [0.03, 0.03, 0.016], OLDBRASS, [0, 0, PI / 4], 0.004);
+  tube(b, H, [P(0.04, -0.012, 0.08), P(0.046, -0.03, 0.081), P(0.04, -0.045, 0.086), P(0.048, -0.064, 0.084)], 0.0024, SEAM, 4, 2);     // a crack below the left eye, leaking light like a tear
+  moss(H, P(-0.03, 0.068, -0.04), [0.04, 0.016, 0.04], 4);
+  // ── arms: boulders for shoulders, pillars for forearms, fists like quarried stone
+  for (const sx of [1, -1] as Side[]) {
+    const A = sx > 0 ? J.armL : J.armR, F = sx > 0 ? J.foreL : J.foreR, Hn = sx > 0 ? J.handL : J.handR, ba = sx > 0 ? B.armL : B.armR, bf = sx > 0 ? B.foreL : B.foreR, bh = sx > 0 ? B.handL : B.handR;
+    b.geo(ba, G.stone(sx > 0 ? 3 : 8, 0.28, 0.245, 0.275, 1, 0.16), [A[0] + sx * 0.022, A[1] + 0.018, 0], GRAN);
+    b.geo(ba, G.torus(0.126, 0.014, 5, 12, PI), [A[0] + sx * 0.075, A[1] + 0.012, 0], OLDBRASS, [0, PI / 2, 0], [1.04, 0.96, 1]);      // strap over the boulder
+    for (const dz of [-0.128, 0.128]) stud(ba, [A[0] + sx * 0.075, A[1] + 0.02, dz], 0.018);
+    blk(ba, [A[0] + sx * 0.04, A[1] + 0.112, 0], [0.15, 0.04, 0.17], GRAN_LT, [0, 0, -sx * 0.16], undefined, 0.008);              // cap-stone
+    blk(ba, [(A[0] + F[0]) / 2 + sx * 0.004, 0.585, 0], [0.122, 0.115, 0.128], GRAN_DK);
+    b.geo(bf, G.stone(31 + sx, 0.112, 0.1, 0.116, 1, 0.12), F, GRAN_DK);                                                         // elbow joint
+    b.geo(bf, G.torus(0.054, 0.004, 4, 12), [F[0], F[1] + 0.004, F[2]], SEAM, [PI / 2, 0, 0]);
+    blk(bf, [F[0] + sx * 0.006, 0.405, 0], [0.165, 0.185, 0.175], GRAN, [0, sx * 0.06, 0], [1.14, 0.86]);
+    band(bf, [F[0] + sx * 0.006, 0.455, 0], [0.168, 0.028, 0.178], [0, sx * 0.06, 0]);
+    band(bf, [F[0] + sx * 0.006, 0.345, 0], [0.196, 0.03, 0.206], [0, sx * 0.06, 0]);
+    const ox = F[0] + sx * 0.094;
+    bx(b, bf, [ox, 0.402, 0.0], [0.007, 0.06, 0.005], SEAM, [0, 0, -sx * 0.06], 0.002);
+    bx(b, bf, [ox, 0.416, 0.016], [0.007, 0.005, 0.03], SEAM, [0.5, 0, -sx * 0.06], 0.002);
+    bx(b, bf, [ox, 0.388, -0.014], [0.007, 0.005, 0.026], SEAM, [-0.5, 0, -sx * 0.06], 0.002);
+    b.geo(bh, G.stone(sx > 0 ? 12 : 17, 0.2, 0.175, 0.215, 1, 0.14), [Hn[0], Hn[1] - 0.05, 0.012], GRAN_DK);
+    for (let i = 0; i < 4; i++) blk(bh, [Hn[0] + (i - 1.5) * 0.047, Hn[1] - 0.098, 0.088], [0.043, 0.056, 0.056], GRAN, [0.2, 0, 0], undefined, 0.005);
+    blk(bh, [Hn[0] - sx * 0.088, Hn[1] - 0.05, 0.06], [0.05, 0.07, 0.07], GRAN_LT, [0, sx * 0.3, 0], undefined, 0.005);            // thumb
+    band(bh, [Hn[0], Hn[1] - 0.012, 0.008], [0.2, 0.026, 0.21], undefined, OLDBRASS_DK);
+    crack(ba, [[A[0] + sx * 0.1, A[1] + 0.08, 0.105], [A[0] + sx * 0.085, A[1] + 0.04, 0.128], [A[0] + sx * 0.1, A[1], 0.13], [A[0] + sx * 0.08, A[1] - 0.04, 0.122]]);
+  }
+  moss(B.armL, [J.armL[0] + 0.07, J.armL[1] + 0.135, -0.04], [0.06, 0.022, 0.06], 1);
+  moss(B.armR, [J.armR[0] - 0.02, J.armR[1] + 0.14, 0.04], [0.05, 0.02, 0.05], 6);
+  moss(B.foreL, [J.foreL[0] + 0.03, 0.475, -0.07], [0.05, 0.02, 0.04], 8);
+  // a shackle and its broken chain on the right forearm
+  for (let i = 0; i < 4; i++) b.geo(B.foreR, G.torus(0.021, 0.007, 5, 10), [J.foreR[0] - 0.112, 0.34 - i * 0.034, 0.03], OLDBRASS_DK, [0, i % 2 ? PI / 2 : 0.15, 0]);
+  // ── the vigil's banners, torn, hung from a brass rod across the back
+  band(B.chest, [0, 0.755, -0.172], [0.36, 0.022, 0.022]);
+  for (const sx of [1, -1]) b.ball(B.chest, [sx * 0.186, 0.755, -0.172], 0.018, OLDBRASS, undefined, 8);
+  const c1 = J.cape1[1], c2 = J.cape2[1];
+  const banSkin = (p: THREE.Vector3): [number, number, number, number] => {
+    if (p.y >= c1) return [B.chest, 1, B.cape1, 0];
+    if (p.y >= c2) { const t = (c1 - p.y) / (c1 - c2); return [B.chest, Math.max(0, 0.5 - t), B.cape1, 0.5 + t]; }
+    const t = clamp01((c2 - p.y) / 0.2); return [B.cape1, 1 - t * 0.85, B.cape2, t * 0.85];
+  };
+  strip(b, { x: 0.092, w0: 0.125, w1: 0.105, rag: 0.07, seed: 3.1, yaw: PI, thick: 0.014, path: (t) => [0.752 - t * 0.5, 0.176 + 0.07 * t] }, { ...BANNER, skin: banSkin });
+  strip(b, { x: -0.092, w0: 0.125, w1: 0.09, rag: 0.08, seed: 6.4, yaw: PI, thick: 0.014, path: (t) => [0.752 - t * 0.3, 0.176 + 0.04 * t] }, { ...BANNER, color: '#352c4e', skin: banSkin });
+  b.add(rb(0.05, 0.05, 0.008, 0.003), { ...OLDBRASS, pos: [0.092, 0.6, -0.212], rot: [0.14, 0, PI / 4], skin: banSkin });        // the lantern lozenge, in brass thread
+  b.add(rb(0.008, 0.07, 0.008, 0.003), { ...OLDBRASS, pos: [0.092, 0.52, -0.224], rot: [0.14, 0, 0], skin: banSkin });
+}
+
+const SENTINEL_JOINTS = {
+  hips: [0, 0.39, 0], spine: [0, 0.455, 0], chest: [0, 0.55, 0], head: [0, 0.755, 0.03],
+  armL: [0.25, 0.7, 0], foreL: [0.285, 0.5, 0], handL: [0.295, 0.31, 0],
+  armR: [-0.25, 0.7, 0], foreR: [-0.285, 0.5, 0], handR: [-0.295, 0.31, 0],
+  legL: [0.115, 0.39, 0], shinL: [0.125, 0.21, 0], legR: [-0.115, 0.39, 0], shinR: [-0.125, 0.21, 0],
+  cape1: [0, 0.7, -0.17], cape2: [0, 0.46, -0.22], aux2: [0, 0.39, -0.1],
+} satisfies Partial<Record<keyof typeof B, V3>>;
+
 const GOBLIN_JOINTS = {
   hips: [0, 0.3, 0], spine: [0, 0.355, 0], chest: [0, 0.435, 0], head: [0, 0.572, 0.008],
   armL: [0.15, 0.535, 0], foreL: [0.176, 0.39, 0], handL: [0.186, 0.25, 0],
@@ -774,6 +951,7 @@ export const ENEMY_MINIS: MiniSpec[] = [
   { id: 'goblin', scale: 0.7, base: 'enemy', scenic: 'grass', style: { stance: 'goblin', heavy: 0.05, nervous: 0.9 }, joints: GOBLIN_JOINTS, build: goblin, muzzle: { bone: B.handR, offset: [0, -0.03, 0.3] } },
   { id: 'goblin_chief', scale: 0.84, base: 'enemy', scenic: 'grass', style: { stance: 'chief', heavy: 0.45, nervous: 0.4 }, joints: CHIEF_JOINTS, build: chief, muzzle: { bone: B.handR, offset: [0, -0.03, 0.36] } },
   { id: 'skeleton', scale: 0.92, base: 'enemy', scenic: 'stone', style: { stance: 'skeleton', heavy: 0.5, shield: true }, build: skeleton, light: { bone: B.head, offset: [0, 0.12, 0.12], color: '#62e0cc', intensity: 0.16, distance: 1.1 }, muzzle: { bone: B.handR, offset: [0, -0.03, 0.4] } },
-  { id: 'spirit', scale: 0.7, base: 'spirit', scenic: 'moss', style: { stance: 'spirit', float: 0.12, heavy: 0.05 }, joints: SPIRIT_JOINTS, build: (b) => sprite(b, false), light: { bone: B.chest, offset: [0, 0.0, 0.26], color: '#7fe8c8', intensity: 0.5, distance: 1.8 }, muzzle: { bone: B.handR, offset: [0, -0.06, 0.04] } },
-  { id: 'forest_spirit', scale: 0.66, base: 'spirit', scenic: 'moss', style: { stance: 'spirit', float: 0.12, heavy: 0.05, nervous: 0.5 }, joints: SPIRIT_JOINTS, build: (b) => sprite(b, true), light: { bone: B.chest, offset: [0, 0.0, 0.26], color: '#a4f7de', intensity: 0.4, distance: 1.6 }, muzzle: { bone: B.handR, offset: [0, -0.06, 0.04] } },
+  { id: 'spirit', scale: 0.7, base: 'spirit', scenic: 'moss', style: { stance: 'spirit', float: 0.12, heavy: 0.05 }, joints: SPIRIT_JOINTS, build: (b) => sprite(b, false), light: { bone: B.chest, offset: [0, -0.08, 0.32], color: '#7fe8c8', intensity: 0.45, distance: 1.8 }, muzzle: { bone: B.handR, offset: [0, -0.06, 0.04] } },
+  { id: 'forest_spirit', scale: 0.66, base: 'spirit', scenic: 'moss', style: { stance: 'spirit', float: 0.12, heavy: 0.05, nervous: 0.5 }, joints: SPIRIT_JOINTS, build: (b) => sprite(b, true), light: { bone: B.chest, offset: [0, -0.08, 0.32], color: '#a4f7de', intensity: 0.36, distance: 1.7 }, muzzle: { bone: B.handR, offset: [0, -0.06, 0.04] } },
+  { id: 'sentinel', scale: 1.75, base: 'boss', baseRadius: 0.78, scenic: 'stone', style: { stance: 'sentinel', heavy: 1 }, joints: SENTINEL_JOINTS, build: sentinel, light: { bone: B.chest, offset: [0, 0.095, 0.1], color: '#b48cff', intensity: 1.6, distance: 4 }, muzzle: { bone: B.chest, offset: [0, 0.095, 0.18] } },
 ];

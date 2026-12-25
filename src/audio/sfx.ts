@@ -180,14 +180,20 @@ const R: Record<SfxName, SfxDef> = {
   dice_hit: {
     role: 'dice', rev: 0.05, gap: 0.012,
     fn: (v) => {
-      // a die landing on felt-over-wood. Strength opens the tone up; every call is re-voiced a little.
+      // A die landing on felt-over-wood. Strength opens the tone up, and every call is re-voiced:
+      // `c` is how the die lands (0 = flat on a face: soft thud … 1 = on a corner: bright tick),
+      // and the thud, the tray and the die itself are each tuned independently.
       const s = v.s;
-      const p = v.r(0.84, 1.18);
+      const c = v.r();
+      const pT = v.r(0.8, 1.22), pK = v.r(0.78, 1.28), pD = v.r(0.75, 1.3);
       const br = 0.5 + 0.75 * s;
-      v.tone(0, { f: 150 * p, f2: 95 * p, g: 0.5 * (0.35 + 0.65 * s), a: 0.001, d: 0.07 });
-      v.knock(0, { m: 'wood', f: 480 * p * (0.9 + 0.3 * s), g: 0.45 * s + 0.08, d: 0.05, bright: br });
-      v.nz(0, { g: 0.25 * s * s + 0.02, a: 0.0005, d: 0.012 + 0.01 * s, hp: 2500, ft: 'lowpass', f: 4200 * br, q: 0.8 });
+      v.tone(0, { f: 150 * pT, f2: 95 * pT, g: 0.5 * (0.35 + 0.65 * s) * (1.15 - 0.6 * c), a: 0.001, d: 0.07 });
+      v.knock(v.r(0, 0.003), { m: 'wood', f: 470 * pK * (0.9 + 0.3 * s), g: (0.45 * s + 0.08) * v.r(0.7, 1.1), d: 0.05, bright: br });
+      v.knock(v.r(0, 0.002), { m: 'bone', f: 1700 * pD * (0.85 + 0.3 * c), g: (0.22 * s + 0.03) * (0.45 + 0.9 * c), d: 0.022, bright: br });
+      v.nz(0, { g: (0.25 * s * s + 0.02) * (0.5 + c), a: 0.0005, d: 0.012 + 0.01 * s, hp: 2500, ft: 'lowpass', f: 4200 * br, q: 0.8 });
       v.nz(0, { c: 'p', g: 0.15, a: 0.002, d: 0.05, ft: 'lowpass', f: 500 + 600 * s });
+      // now and then the die rocks over an edge: a second, softer tick right behind the first
+      if (v.r() < 0.3) v.knock(v.r(0.03, 0.06), { m: 'bone', f: 1900 * pD, g: (0.1 * s + 0.02) * v.r(0.5, 1), d: 0.018, bright: br });
     },
   },
   dice_dice: {

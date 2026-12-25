@@ -102,7 +102,7 @@ export class Mini {
     void softDisc;
   }
 
-  get height(): number { return this.spec.scale * (this.spec.joints?.aux?.[1] ?? 1.0) + 0.06; }
+  get height(): number { return this.spec.scale * ((this.spec.joints?.aux?.[1] ?? 1.0) + (this.spec.style.float ?? 0)) + 0.06; }
   get position(): THREE.Vector3 { return this.group.position; }
 
   setPosition(p: THREE.Vector3 | V3): this { if (Array.isArray(p)) this.group.position.set(...p); else this.group.position.copy(p); return this; }
@@ -188,7 +188,9 @@ export class Mini {
   flash(color: THREE.ColorRepresentation = '#ffffff', dur = 0.22): void { this.flashColor.set(color); this.flashT = dur; this.flashDur = dur; this.anim.impulse(0.6); }
   fadeTo(alpha: number, dur = 0.6): Promise<void> {
     this.fadeTarget = alpha; this.fadeRate = Math.abs(alpha - this.fade) / Math.max(0.001, dur);
-    return new Promise((res) => { this.fadeDone?.(); this.fadeDone = res; });
+    this.fadeDone?.(); this.fadeDone = null;
+    if (this.fade === alpha) return Promise.resolve();
+    return new Promise((res) => { this.fadeDone = res; });
   }
   /** world position of a named anchor */
   anchor(which: 'head' | 'chest' | 'muzzle' | 'handR' | 'handL' | 'over' | 'feet', out = new THREE.Vector3()): THREE.Vector3 {
@@ -213,7 +215,7 @@ export class Mini {
     // tweens
     for (let i = this.tweens.length - 1; i >= 0; i--) {
       const tw = this.tweens[i]; tw.t += d; tw.tick?.(d);
-      const k = Math.min(1, tw.t / tw.dur); tw.fn(k);
+      const k = Number.isFinite(tw.dur) && tw.dur > 0 ? Math.min(1, tw.t / tw.dur) : 1; tw.fn(k);
       if (k >= 1) { this.tweens.splice(i, 1); tw.done(); }
     }
     // head tracking

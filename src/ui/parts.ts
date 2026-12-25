@@ -100,11 +100,11 @@ const KIND: Record<ItemCard['kind'], string> = { consumable: 'Consumable', quest
 const RARITY: Record<ItemCard['rarity'], string> = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', relic: 'Relic' };
 export const itemKind = (i: ItemCard): string => `${RARITY[i.rarity]} ${KIND[i.kind]}`;
 
-export const ORDERS: { id: 'follow' | 'defend' | 'focus' | 'stayBack' | 'healFirst'; label: string; icon: string; blurb: string }[] = [
-  { id: 'follow', label: 'Follow', icon: 'boot', blurb: 'Stay close and fight alongside you.' },
-  { id: 'defend', label: 'Defend', icon: 'shield', blurb: 'Hold the line and guard wounded allies.' },
-  { id: 'focus', label: 'Focus target', icon: 'mark', blurb: 'Bring down whatever you attack.' },
-  { id: 'stayBack', label: 'Stay back', icon: 'step', blurb: 'Keep distance; strike only from safety.' },
-  { id: 'healFirst', label: 'Prioritize healing', icon: 'heal', blurb: 'Mend and protect before attacking.' },
+export const ORDERS: { id: 'follow' | 'defend' | 'focus' | 'stayBack' | 'healFirst'; label: string; short: string; icon: string; blurb: string }[] = [
+  { id: 'follow', label: 'Follow', short: 'Follow', icon: 'boot', blurb: 'Stay close and fight alongside you.' },
+  { id: 'defend', label: 'Defend', short: 'Defend', icon: 'shield', blurb: 'Hold the line and guard wounded allies.' },
+  { id: 'focus', label: 'Focus target', short: 'Focus', icon: 'mark', blurb: 'Bring down whatever you attack.' },
+  { id: 'stayBack', label: 'Stay back', short: 'Stay back', icon: 'step', blurb: 'Keep distance; strike only from safety.' },
+  { id: 'healFirst', label: 'Prioritize healing', short: 'Heal first', icon: 'heal', blurb: 'Mend and protect before attacking.' },
 ];
 export const orderOf = (id: string): (typeof ORDERS)[number] => ORDERS.find((o) => o.id === id) ?? ORDERS[0];

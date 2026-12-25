@@ -182,33 +182,16 @@ export class Input {
     return false;
   }
 
+  /** the interface layer owns the gameplay keys (1–4, E/Enter, Space, Tab, Esc, I, F5/F9); these are the board-side extras */
   private onKey = (e: KeyboardEvent): void => {
     const g = this.g, t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
-    if (g.phase !== 'playing') return;
-    g.h.userGesture();
-    const s = g.state;
+    if (g.phase !== 'playing' || g.paused || e.ctrlKey || e.metaKey || e.altKey) return;
     switch (e.code) {
-      case 'Escape': if (g.paused) g.h.pause(false); else if (!this.cancel()) g.h.pause(true); e.preventDefault(); break;
-      case 'Space': e.preventDefault(); if (g.paused) break; if (g.diceAwait) g.diceAwait.throwNow(); else if (s.mode === 'dialogue' && !g.busy) g.h.advanceDialogue(); else if (g.busy) g.skip(); break;
-      case 'Enter': case 'NumpadEnter': if (g.paused) break; if (s.mode === 'dialogue' && !g.busy) g.h.advanceDialogue(); else if (s.mode === 'combat') g.h.endTurn(); break;
-      case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': {
-        if (g.paused) break;
-        if (s.mode === 'choice') { if (!g.busy) g.h.choose(Number(e.code.slice(5)) - 1); break; }
-        if (!g.playerTurn || !s.combat) break;
-        const id = g.content.units[s.units[g.leaderId()].defId].abilities[Number(e.code.slice(5)) - 1]; if (id) g.h.armAbility(id);
-        break;
-      }
-      case 'Tab': {
-        e.preventDefault(); if (g.paused || s.mode !== 'explore' || s.controlMode !== 'full') break;
-        const alive = s.party.filter((id) => !s.units[id].downed), i = alive.indexOf(g.leaderId());
-        if (alive.length) g.h.selectHero(alive[(i + 1) % alive.length]);
-        break;
-      }
-      case 'KeyC': if (!e.ctrlKey && !e.metaKey) g.setCameraMode(g.rig.mode === 'tabletop' ? 'tactical' : g.rig.mode === 'tactical' ? 'immersive' : 'tabletop'); break;
+      case 'Space': if (g.busy && !g.diceAwait && g.state.mode !== 'dialogue') g.fastForward(); break;
+      case 'KeyC': g.setCameraMode(g.rig.mode === 'tabletop' ? 'tactical' : g.rig.mode === 'tactical' ? 'immersive' : 'tabletop'); break;
       case 'KeyG': g.settings.set({ showGrid: !g.settings.value.showGrid }); break;
-      case 'F5': e.preventDefault(); g.h.saveGame(); break;
-      case 'F9': e.preventDefault(); g.h.loadGame(); break;
+      case 'KeyH': { const m = g.minis.get(g.leaderId()); if (m) g.rig.focus(m.position, true); break; }
     }
   };
 

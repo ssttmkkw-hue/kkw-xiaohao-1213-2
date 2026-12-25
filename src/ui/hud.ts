@@ -11,6 +11,9 @@ import { setTip } from './tooltip';
 
 export interface Hud {
   el: HTMLElement;
+  /** the dice panel is mounted here so it stacks above the chronicle */
+  diceSlot: HTMLElement;
+  dispose(): void;
   update(m: HudModel): void;
   model(): HudModel | null;
   toggleInventory(force?: boolean): void;
@@ -67,9 +70,9 @@ export function createHud(ctx: UiCtx): Hud {
     const card = h('div', 'tr-hero', { role: 'button', tabindex: 0, 'data-id': c.id },
       h('span', 'tr-hero-portrait', null, r.el, h('span', 'tr-hero-ai', { text: 'AI', title: '' }), h('span', 'tr-hero-skull', { html: icon('skull') })),
       h('span', 'tr-hero-body', null,
-        h('span', 'tr-hero-top', null, name, order),
+        h('span', 'tr-hero-top', null, name),
         hp,
-        h('span', 'tr-hero-row', null, pips, move, chips)));
+        h('span', 'tr-hero-row', null, order, pips, move, chips)));
     heroRefs.set(card, { ring: r, name, order, hp, hpNum: hp.lastElementChild as HTMLElement, pips, move, chips, sig: '' });
     return card;
   }
@@ -81,6 +84,7 @@ export function createHud(ctx: UiCtx): Hud {
     cls(card, 'is-selected', c.selected);
     cls(card, 'is-downed', c.downed);
     cls(card, 'is-ai', c.controller === 'ai');
+    cls(card, 'is-companion', companion);
     r.ring.set(c.portrait, c.name, 'heroes');
     setText(r.name, c.name);
     const frac = c.maxHp > 0 ? clamp(c.hp / c.maxHp, 0, 1) : 0;
@@ -92,10 +96,10 @@ export function createHud(ctx: UiCtx): Hud {
     setAttr(r.pips, 'aria-label', `${c.ap} of ${c.maxAp} action points`);
     setHtml(r.move, `${icon('boot')}<b>${c.movesLeft}</b>`);
     setAttr(r.move, 'aria-label', `${c.movesLeft} of ${c.move} movement left`);
-    renderChips(r.chips, c.statuses, 5, 'right');
+    renderChips(r.chips, c.statuses, companion ? 4 : 5, 'right');
     const o = orderOf(c.order);
     r.order.hidden = !companion;
-    if (companion) { setHtml(r.order, `${icon(o.icon)}<span>${esc(o.label)}</span>${icon('chevron-down')}`); setAttr(r.order, 'aria-label', `Order for ${c.name}: ${o.label}. Change order`); }
+    if (companion) { setHtml(r.order, `${icon(o.icon)}<span>${esc(o.short)}</span>${icon('chevron-down')}`); setAttr(r.order, 'aria-label', `Order for ${c.name}: ${o.label}. Change order`); }
     setAttr(card, 'aria-label', `${c.name}, ${c.role}. ${c.downed ? 'Downed' : `${c.hp} of ${c.maxHp} health`}${c.active ? ', taking their turn' : ''}${c.controller === 'ai' ? ', companion' : ''}`);
     setAttr(card, 'aria-pressed', c.selected ? 'true' : 'false');
     setTip(r.ring.el, () => heroTip(c), 'right');
@@ -137,7 +141,7 @@ export function createHud(ctx: UiCtx): Hud {
     pop.replaceChildren(); build();
     popOwner = owner; owner.setAttribute('aria-expanded', 'true');
     open(pop, true);
-    const r = owner.getBoundingClientRect();
+    const r = (owner.closest('.tr-hero') ?? owner).getBoundingClientRect();
     const w = pop.offsetWidth, hh = pop.offsetHeight;
     pop.style.left = `${Math.round(clamp(r.right + 10, 8, window.innerWidth - w - 8))}px`;
     pop.style.top = `${Math.round(clamp(r.top - 8, 8, window.innerHeight - hh - 8))}px`;
@@ -184,8 +188,7 @@ export function createHud(ctx: UiCtx): Hud {
   // ═════════════ turn-order track (top centre) ═════════════
   const roundEl = h('div', 'tr-track-round');
   const trackList = h('div', 'tr-track-list', { role: 'list' });
-  const trackName = h('div', 'tr-track-name');
-  const track = h('section', 'tr-track', { 'aria-label': 'Turn order', 'data-open': 'false' }, roundEl, trackList, trackName);
+  const track = h('section', 'tr-track', { 'aria-label': 'Turn order', 'data-open': 'false' }, roundEl, trackList);
   const tokRings = new WeakMap<HTMLElement, Ring>();
 
   function updateTrack(m: HudModel): void {
@@ -196,7 +199,7 @@ export function createHud(ctx: UiCtx): Hud {
     keyed<TurnToken>(trackList, m.turnOrder, (t) => t.id,
       (t) => {
         const r = ring();
-        const tok = h('button', 'tr-tok', { type: 'button', 'data-id': t.id, role: 'listitem' }, r.el, h('span', 'tr-tok-hp', null, h('i')), h('span', 'tr-tok-skull', { html: icon('skull') }));
+        const tok = h('button', 'tr-tok', { type: 'button', 'data-id': t.id, role: 'listitem' }, r.el, h('span', 'tr-tok-hp', null, h('i')), h('span', 'tr-tok-skull', { html: icon('skull') }), h('span', 'tr-tok-name'));
         tokRings.set(tok, r);
         return tok;
       },
@@ -205,13 +208,11 @@ export function createHud(ctx: UiCtx): Hud {
         cls(tok, 'is-active', t.active); cls(tok, 'is-downed', t.downed);
         cls(tok, 'is-enemy', t.team === 'enemies');
         (tok.children[1].firstElementChild as HTMLElement).style.width = pct(t.hpFrac);
+        setText(tok.lastElementChild!, t.name);
         setAttr(tok, 'aria-label', `${t.name}${t.active ? ', acting now' : ''}${t.downed ? ', downed' : ''}`);
         if (t.active) tok.setAttribute('aria-current', 'true'); else tok.removeAttribute('aria-current');
         setTip(tok, () => `<h4>${esc(t.name)}</h4><small>${t.team === 'enemies' ? 'Foe' : t.team === 'heroes' ? 'Hero' : 'Bystander'}${t.downed ? ' · downed' : t.active ? ' · acting now' : ''}</small>`, 'bottom');
       });
-    const active = m.turnOrder.find((t) => t.active);
-    setText(trackName, active ? active.name : '');
-    cls(trackName, 'is-enemy', active?.team === 'enemies');
   }
   const tokId = (t: EventTarget | null): string | null => (t instanceof Element ? t.closest<HTMLElement>('.tr-tok')?.dataset.id ?? null : null);
   let hoverTok: string | null = null;
@@ -415,6 +416,7 @@ export function createHud(ctx: UiCtx): Hud {
     keyed(invList, m.inventory, (i) => i.id, createItem, (card, i) => updateItem(card, i, locked));
     invEmpty.hidden = m.inventory.length > 0;
     invList.hidden = m.inventory.length === 0;
+    cls(inv, 'is-many', m.inventory.length > 8);
     setText(invCount, m.inventory.length ? `${m.inventory.reduce((n, i) => n + i.qty, 0)} items` : '');
     cls(inv, 'is-many', m.inventory.length > 6);
   }
@@ -518,7 +520,9 @@ export function createHud(ctx: UiCtx): Hud {
     }
   }
 
-  el.append(obj, party, track, topRight, insp, log, hint, inv, bar, preview, inter, pop);
+  const diceSlot = h('div', 'tr-dice-slot');
+  const br = h('div', 'tr-br', null, diceSlot, log);
+  el.append(obj, party, track, topRight, insp, br, hint, inv, bar, preview, inter, pop);
 
   // ═════════════ update ═════════════
   function update(m: HudModel): void {
@@ -546,6 +550,8 @@ export function createHud(ctx: UiCtx): Hud {
 
   return {
     el,
+    diceSlot,
+    dispose(): void { document.removeEventListener('pointerdown', onDocDown, true); },
     update,
     model: () => model,
     toggleInventory,

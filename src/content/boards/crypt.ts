@@ -147,7 +147,7 @@ export const CRYPT: BoardDef = {
     },
     { id: 'c_secret', kind: 'secretWall', name: 'Hidden Passage', pos: { x: 2, y: 11 }, state: 'closed', blocksWhen: ['closed'], blocksSightWhen: ['closed'] },
     {
-      id: 'c_chest', kind: 'chest', name: 'Reliquary Chest', pos: { x: 2, y: 13 }, state: 'closed', facing: 2, props: { variant: 'ornate' },
+      id: 'c_chest', kind: 'chest', name: 'Reliquary Chest', pos: { x: 2, y: 13 }, state: 'closed', facing: 0, props: { variant: 'ornate' },
       interactions: [{ id: 'open', label: 'Open the reliquary chest', when: { object: 'c_chest', state: 'closed' },
         effects: [{ type: 'setObject', object: 'c_chest', state: 'open' }, { type: 'giveItem', item: 'moonwater' }, { type: 'giveItem', item: 'warden_bracer' }] }],
     },

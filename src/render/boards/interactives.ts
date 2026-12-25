@@ -177,6 +177,8 @@ OBJECT_FACTORIES.npc = (def, ctx) => {
   let seed = 0; for (const ch of def.id) seed = (seed * 31 + ch.charCodeAt(0)) % 997;
   const mini = createMini(model, seed / 997);
   const o = objectOrigin(def, ctx);
+  // purely visual staging offset (in tiles) so a figure can lean in to their work without changing the rules footprint
+  o.x += Number(def.props?.offsetX ?? 0); o.z += Number(def.props?.offsetY ?? 0);
   mini.setPosition(o).face(facingToRot(def.facing), true);
   const home = model === 'smith' ? 'work' : 'idle';
   const view: ObjectView = {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AbilityDef, GameEvent, Id, RollResult, StatusId, TargetResult, UnitState, Vec2 } from '../engine';
+import type { AbilityDef, BarkContext, GameEvent, Id, RollResult, StatusId, TargetResult, UnitState, Vec2 } from '../engine';
 import type { SfxName } from '../audio';
 import type { Mini } from '../render/minis';
 import type { CircleKind, ProjectileKind } from './vfx';
@@ -39,7 +39,6 @@ const R: Record<string, Recipe> = {
   stoneward: { kind: 'self', color: '#b48cff', circle: 'stone', cast: 'rune_hum' },
 };
 const DEFAULT: Recipe = { kind: 'melee', color: '#ffffff', cast: 'sword_swing', hit: 'hit_flesh' };
-const STATUS_GOOD: Record<string, boolean> = { shielded: true, blessed: true, guarding: true, evasive: true };
 const KIND_SFX: Record<string, SfxName> = { door: 'door_open', gate: 'gate_open', secretWall: 'secret_open', chest: 'chest_open', lever: 'lever', crystal: 'crystal_activate', pylon: 'pylon_down', trap: 'trap_darts', campfire: 'campfire_light', brazier: 'brazier_light', shrine: 'lantern_restore', pedestal: 'lantern_restore', sarcophagus: 'stone_grind', statue: 'rune_hum', barrel: 'knockback_thud', crate: 'knockback_thud' };
 
 export class Presenter {
@@ -47,10 +46,26 @@ export class Presenter {
   readonly shownHp = new Map<Id, number>();
   readonly shownStatus = new Map<Id, Set<StatusId>>();
   private lastSide = '';
+  private barkT = 0;
+  /** what is being performed right now (diagnostics for the headless playthrough) */
+  trace = '';
   constructor(private g: Game) {}
+
+  /** an authored, in-character one-liner (the engine only emits scripted barks; these are flavour, never rules) */
+  say(unitId: Id, ctx: BarkContext, chance = 1): void {
+    const g = this.g, u = g.state.units[unitId]; if (!u || Math.random() > chance) return;
+    const now = performance.now(); if (chance < 1 && now - this.barkT < 4200) return;
+    const lines = g.content.units[u.defId]?.barks?.[ctx], m = g.minis.get(unitId);
+    if (!lines?.length || !m || !m.group.visible || (u.downed && ctx !== 'downed')) return;
+    this.barkT = now;
+    const text = lines[Math.floor(Math.random() * lines.length)];
+    g.worldui.bark(unitId, () => m.anchor('over'), text, u.team);
+    if (g.settings.value.barks) g.audio.voice(u.defId, text);
+  }
 
   async play(events: GameEvent[]): Promise<void> {
     for (const ev of events) {
+      this.trace = ev.type;
       try { await this.one(ev); } catch (e) { console.error('presentation error', ev.type, e); }
       this.g.hud();
     }
@@ -99,6 +114,7 @@ export class Presenter {
         const side = hero ? (u.controller === 'player' ? 'player' : 'ally') : 'enemy';
         if (side !== this.lastSide) { this.lastSide = side; g.sfx(hero ? 'turn_player' : 'turn_enemy'); if (side !== 'ally') void ui.banner('turn', side === 'player' ? 'Your Turn' : 'Enemy Turn', undefined, 0.7); }
         if (hero && u.controller === 'player') void m.play('select');
+        if (hero) this.say(ev.unitId, 'turn', 0.12);
         await g.wait(hero ? 0.15 : 0.35);
         break;
       }
@@ -121,7 +137,7 @@ export class Presenter {
       }
       case 'statusExpired': this.setStatus(ev.unitId, ev.status, false); break;
       case 'statusApplied': { this.setStatus(ev.unitId, ev.status.id, true); const m = g.minis.get(ev.unitId); if (m) worldui.float(this.over(m), g.content.statuses[ev.status.id]?.name ?? ev.status.id, 'status'); break; }
-      case 'unitDowned': await this.downed(ev.unitId); break;
+      case 'unitDowned': await this.downed(ev.unitId); if (ev.killerId && g.state.units[ev.killerId]?.team !== g.state.units[ev.unitId]?.team) this.say(ev.killerId, 'kill', 0.55); break;
       case 'unitRevived': case 'unitReassembled': {
         const m = g.minis.get(ev.unitId); if (!m) break;
         this.shownHp.set(ev.unitId, ev.hp); g.syncPlates();
@@ -149,6 +165,7 @@ export class Presenter {
         else {
           g.music('victory'); g.sfx('victory_sting');
           for (const id of g.state.party) { const u = g.state.units[id], m = g.minis.get(id); if (u && !u.downed && m) void m.play('victory'); }
+          const up = g.state.party.filter((id) => g.state.units[id] && !g.state.units[id].downed); if (up.length) this.say(up[Math.floor(Math.random() * up.length)], 'victory', 1);
           await ui.banner('victory', ev.outcome === 'won' ? 'Victory' : 'Peace Restored', undefined, 1.9);
           g.music(g.boardMusic());
         }
@@ -162,7 +179,7 @@ export class Presenter {
       }
       case 'objectChanged': {
         const o = g.board?.objects.get(ev.objectId), def = g.boardDef().objects.find((d) => d.id === ev.objectId);
-        if (o) { o.setState(ev.to, true); const s = def && KIND_SFX[def.kind]; if (s) g.sfx(s, o.anchor); if (def?.kind === 'spirit') g.sfx('spirit_chime', o.anchor); g.rig.focus(o.anchor); await g.wait(0.7); }
+        if (o) { g.showObjectState(ev.objectId, ev.to, true); const s = def && KIND_SFX[def.kind]; if (s) g.sfx(s, o.anchor); if (def?.kind === 'spirit') g.sfx('spirit_chime', o.anchor); g.rig.focus(o.anchor); await g.wait(0.7); }
         break;
       }
       case 'regionRevealed': {
@@ -174,11 +191,12 @@ export class Presenter {
           r.reveal(true);
           if (def) void ui.banner('discovery', def.name, undefined, 1.6);
           await g.wait(2.0);
+          this.say(g.leaderId(), 'discover', 0.8);
         }
         g.showUnitsInRevealed();
         break;
       }
-      case 'itemGained': { const it = g.content.items[ev.item]; g.sfx('item_get'); ui.toast(`${it?.name ?? ev.item}${ev.qty > 1 ? ` ×${ev.qty}` : ''}`, 'loot'); await g.wait(0.25); break; }
+      case 'itemGained': { const it = g.content.items[ev.item]; g.sfx('item_get'); ui.toast(`${it?.name ?? ev.item}${ev.qty > 1 ? ` ×${ev.qty}` : ''}`, 'loot'); this.say(g.leaderId(), 'treasure', 0.4); await g.wait(0.25); break; }
       case 'itemLost': break;
       case 'itemUsed': {
         const m = g.minis.get(ev.unitId); const it = g.content.items[ev.item];
@@ -261,6 +279,7 @@ export class Presenter {
     const g = this.g, m = g.minis.get(id), u = g.state.units[id]; if (!m) return;
     this.shownHp.set(id, 0); g.syncPlates();
     const def = u ? g.content.units[u.defId] : null, hero = u?.team === 'heroes';
+    this.say(id, 'downed', 1);
     const s: SfxName = hero ? 'downed' : def?.tags.includes('goblin') ? 'goblin_die' : def?.tags.includes('undead') ? 'bones_collapse' : def?.tags.includes('spirit') ? 'spirit_die' : def?.tags.includes('boss') ? 'sentinel_die' : 'downed';
     g.sfx(s, m.position);
     if (def?.tags.includes('boss')) {
@@ -286,8 +305,11 @@ export class Presenter {
     g.rig.focus(caster.position.clone().lerp(aim, 0.5));
     worldui.float(this.over(caster), ab.name, 'info');
     const player = cu?.team === 'heroes' && cu.controller === 'player';
+    this.trace = `ability:${ab.id}:dice`;
     if (ev.roll) await g.rollDice(ev.roll, `${this.name(ev.unitId)} — ${ab.name}`, !!player, 'Defence');
     const crit = !!ev.roll?.crit;
+    this.trace = `ability:${ab.id}:act`;
+    if (crit) this.say(ev.unitId, 'crit', 1); else if (ev.roll?.fumble) this.say(ev.unitId, 'fumble', 1); else if (ab.heal) this.say(ev.unitId, 'heal', 0.35); else if (ab.damage) this.say(ev.unitId, 'attack', 0.22);
     // movement that is part of the ability
     if (ev.casterPath?.length) {
       const pts = ev.casterPath.map((t) => g.tilePos(t));
@@ -302,11 +324,11 @@ export class Presenter {
     if (crit && g.settings.value.cinematics && !g.settings.value.reducedMotion) g.slowmo(0.45, 0.9);
     // act, and wait for the cue
     const results = ev.results;
-    let shots = 0, resolved = 0;
+    let shots = 0;
     const applyOne = async (r: TargetResult | undefined, from: THREE.Vector3) => {
-      if (!r) return; const tm = g.minis.get(r.unitId); if (!tm) { resolved++; return; }
+      if (!r) return; const tm = g.minis.get(r.unitId); if (!tm) return;
       if (rec.kind === 'projectile' && rec.proj) await vfx.projectile(rec.proj, from, tm.anchor('chest'));
-      await this.applyResult(r, ev.roll ?? null, rec, crit); resolved++;
+      await this.applyResult(r, ev.roll ?? null, rec, crit);
     };
     const pending: Promise<void>[] = [];
     let cueFired = false;
@@ -366,10 +388,11 @@ export class Presenter {
     };
     const animDone = selfCast && ab.anim === 'step' ? Promise.resolve() : caster.play(ab.anim, { onEvent: (n) => { if (n === 'hit' || n === 'release' || n === 'cast') cue(); else if (n === 'nock' && rec.charge) { /* charge sound already playing */ } } });
     await animDone;
+    this.trace = `ability:${ab.id}:resolve`;
     if (!cueFired && ab.anim !== 'multishot') cue();
     while (ab.anim === 'multishot' && shots < results.length) cue();
     await Promise.all(pending);
-    void resolved;
+    this.trace = `ability:${ab.id}:after`;
     if (ev.zone) g.setZone(ev.zone.id, ev.zone);
     if (ab.anim === 'guard') caster.setBase('guardIdle');
     await g.wait(crit ? 0.5 : 0.22);
@@ -397,7 +420,7 @@ export class Presenter {
         vfx.flash(chest, rec.color, crit ? 2 : 1.1, 0.25);
         worldui.float(over, crit ? `${r.damage}!` : `${r.damage}`, crit ? 'crit' : 'damage');
         if (crit) { g.rig.shake(0.6); g.hitStop(0.07); }
-        if (u?.team === 'heroes' && Math.random() < 0.0) { /* barks come from the engine */ }
+        if (u && !r.downed && r.damage >= u.stats.maxHp * 0.3) this.say(r.unitId, 'hurt', 0.6);
       }
       if (r.absorbed > 0) { worldui.float(over.clone().setY(over.y + 0.2), `Shield −${r.absorbed}`, 'block'); g.sfx('barrier', m.position, 0.5); }
       if (r.affinity === 1) worldui.float(over.clone().setY(over.y + 0.42), 'Resisted', 'status');
@@ -406,11 +429,10 @@ export class Presenter {
     if (r.healed > 0) {
       this.shownHp.set(r.unitId, this.hpNow(r.unitId) + r.healed); g.syncPlates();
       vfx.pillar(m.position, rec.color, 1.9, 0.42, 1.0); vfx.sparks(m.position, { count: 16, color: '#ffe9b0', color2: '#c8f0b0', speed: 0.8, life: 1.1, gravity: -1.4, size: 0.12, radius: 0.35, up: 1 });
-      worldui.float(over, `+${r.healed}`, 'heal'); m.flash('#fff3c0', 0.3);
+      worldui.float(over, `+${r.healed}`, 'heal'); m.flash('#fff3c0', 0.3); this.say(r.unitId, 'healed', 0.3);
     }
     for (const s of r.statusesRemoved) this.setStatus(r.unitId, s, false);
     r.statusesApplied.forEach((s, i) => { this.setStatus(r.unitId, s.id, true); worldui.float(over.clone().setY(over.y + 0.2 + i * 0.2), g.content.statuses[s.id]?.name ?? s.id, 'status'); });
-    void STATUS_GOOD;
     if (r.knockback?.path.length) {
       const pts = r.knockback.path.map((t) => g.tilePos(t));
       await m.dash(pts[pts.length - 1], 0.22, 0.12);

@@ -169,8 +169,8 @@ function hearth(level: number, o: { lp?: number; pan?: number } = {}): Factory {
     const crackle = ticker(t0 + 0.05, (t) => {
       k.spawn({ dry: out, wet: d.wet }, t, { gain: level }, (v) => {
         const u = v.r();
-        v.nz(0, { g: 0.7 * u * u + 0.06, a: 0.0004, d: v.r(0.004, 0.02), f: v.r(1200, 5200), q: v.r(1, 3), pan: v.r(-0.5, 0.5) });
-        if (v.r() < 0.07) v.knock(0, { m: 'wood', f: v.r(250, 700), g: 0.35, d: 0.03 });
+        v.nz(0, { g: 0.4 * u * u + 0.05, a: 0.0004, d: v.r(0.004, 0.02), f: v.r(1200, 5200), q: v.r(1, 3), pan: v.r(-0.5, 0.5) });
+        if (v.r() < 0.07) v.knock(0, { m: 'wood', f: v.r(250, 700), g: 0.2, d: 0.03 });
       });
       return -Math.log(1 - k.rand() * 0.999) * 0.17 + 0.02;
     });
@@ -282,7 +282,7 @@ function drone(level: number): Factory {
     w.connect(d.wet);
     const parts: Array<{ g: GainNode; base: number }> = [];
     const defs: Array<[number, number, OscillatorType, number, number]> = [
-      [38, -4, 'triangle', 0.5, -0.3], [38, 5, 'triangle', 0.45, 0.3], [45, 3, 'sine', 0.3, -0.5], [50, -7, 'sine', 0.22, 0.5], [57, 4, 'sine', 0.14, 0.2], [62, -5, 'sine', 0.06, -0.2],
+      [38, -4, 'triangle', 0.4, -0.3], [38, 5, 'triangle', 0.36, 0.3], [45, 3, 'sine', 0.32, -0.5], [50, -7, 'sine', 0.3, 0.5], [57, 4, 'sine', 0.2, 0.2], [62, -5, 'sine', 0.1, -0.2],
     ];
     for (const [m, det, type, base, pan] of defs) {
       const o = k.ctx.createOscillator();
@@ -298,7 +298,7 @@ function drone(level: number): Factory {
     }
     const rum = k.noiseSrc('b');
     const rl = bq(k, 'lowpass', 110, 0.5);
-    const rg = gn(k, level * 0.5);
+    const rg = gn(k, level * 0.32);
     rum.connect(rl); rl.connect(rg); rg.connect(d.dry);
     k.startNoise(rum, t0);
     srcs.push(rum);
@@ -346,14 +346,14 @@ function air(level: number): Factory {
 function runePulse(level: number): Factory {
   return (k, d, t0) => {
     const srcs: AudioScheduledSourceNode[] = [];
-    const lp = bq(k, 'lowpass', 240, 1.2);
+    const lp = bq(k, 'lowpass', 330, 1.2);
     const pulse = gn(k, level * 0.25);
     lp.connect(pulse);
     pulse.connect(d.dry);
     const w = gn(k, 0.3);
     pulse.connect(w);
     w.connect(d.wet);
-    for (const [m, det, g] of [[38, -6, 0.5], [38, 7, 0.5], [45, 2, 0.3], [26, 0, 0.35]] as Array<[number, number, number]>) {
+    for (const [m, det, g] of [[38, -6, 0.5], [38, 7, 0.5], [45, 2, 0.34], [26, 0, 0.2]] as Array<[number, number, number]>) {
       const o = k.ctx.createOscillator();
       o.type = 'sawtooth';
       o.frequency.value = hz(m);
@@ -527,7 +527,7 @@ const DUSK: Factory[] = [
 
 const CRYPT: Factory[] = [
   drone(0.1),
-  air(0.16),
+  air(0.21),
   events(0.5, [drip], [1.2, 5], [0.5, 2.5], { wet: 1.4 }),
   events(0.9, [stoneSettle], [16, 38], [5, 15], { wet: 1 }),
 ];

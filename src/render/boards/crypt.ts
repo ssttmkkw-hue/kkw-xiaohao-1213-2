@@ -26,9 +26,9 @@ import { dressCrypt } from './cryptDressing';
 // timeline of a room reveal (seconds)
 const T = { slab: 0.05, slabSpan: 0.85, slabDur: 0.55, wall: 0.45, wallSpan: 0.8, wallDur: 0.62, prop: 1.15, propSpan: 0.5, propDur: 0.62, lightA: 1.45, lightB: 2.4, end: 2.6 };
 
-const FLOOR_TONES = ['#878d9a', '#7d8391', '#9096a2', '#767c8a', '#838996'];
-const FACE_TONES = ['#6f7583', '#767c8a', '#686e7c', '#7b808c'];
-const CAP_TONES = ['#8b919e', '#929aa6', '#848b98'];
+const FLOOR_TONES = ['#8f9097', '#86878f', '#999aa0', '#7f8089', '#8b8c93'];
+const FACE_TONES = ['#7b7c84', '#83848b', '#74757e', '#87888e'];
+const CAP_TONES = ['#989aa1', '#a0a2a8', '#90929a'];
 const DX = [0, 0, 1, -1], DY = [1, -1, 0, 0]; // S, N, E, W
 const FACE_D = 0.26;
 
@@ -121,6 +121,13 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
   const propT = (room: Room, x: number, z: number) => T.prop + T.propSpan * dn(room, x, z);
   const riseUnit = (room: Room, pivot: V3, fn: (s: Sculpt) => void) => room.solid.unit(ANIM.wall, pivot, wallT(room, pivot[0], pivot[2]), T.wallDur, fn);
 
+  // a whisper of neutral fill so stone reads blue-grey (not ink) between the pools of firelight
+  ctx.group.add(new THREE.HemisphereLight('#c9c6c4', '#4a433e', 0.4));
+  // and the table's candle-glow from the player's side, so the faces turned to the camera are never ink-black
+  const front = new THREE.DirectionalLight('#ffd2a0', 0.55);
+  front.position.set(1.5, 5, 12); front.target.position.set(0, 0, 0);
+  ctx.group.add(front, front.target);
+
   // ───────────── bedrock ─────────────
   const rockH = (x: number, z: number): number => {
     const e = Math.min(hw - Math.abs(x), hd - Math.abs(z));
@@ -162,7 +169,7 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
     g.computeVertexNormals();
     const n = pos.length / 3, col = new Float32Array(n * 3), mat = new Float32Array(n * 3);
     const nrm = g.attributes.normal as THREE.BufferAttribute;
-    const cA = new THREE.Color('#4a4f5e'), cB = new THREE.Color('#2c303b'), cC = new THREE.Color('#5d6272'), c = new THREE.Color();
+    const cA = new THREE.Color('#5d6272'), cB = new THREE.Color('#3d4250'), cC = new THREE.Color('#727788'), c = new THREE.Color();
     for (let f = 0; f < n; f += 3) {
       const cx = (pos[f * 3] + pos[f * 3 + 3] + pos[f * 3 + 6]) / 3, cy = (pos[f * 3 + 1] + pos[f * 3 + 4] + pos[f * 3 + 7]) / 3, cz = (pos[f * 3 + 2] + pos[f * 3 + 5] + pos[f * 3 + 8]) / 3;
       const up = nrm.getY(f);
@@ -173,7 +180,7 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('aMat', new THREE.BufferAttribute(mat, 3));
-    const m = new THREE.Mesh(g, painted({ grain: 0.3, grainScale: 2.1 }));
+    const m = new THREE.Mesh(g, painted({ grain: 0.2, grainScale: 1.3 }));
     m.castShadow = true; m.receiveShadow = true; m.name = name;
     return m;
   };
@@ -223,8 +230,8 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
       const sw = w * 0.5, sd = h * 0.5, x = cx * 0.5 - hw + sw / 2, z = cy * 0.5 - hd + sd / 2;
       const yTop = ctx.elev(cx >> 1, cy >> 1) * 0.3 + 0.06 - r() * 0.007;
       const roll = r();
-      const tone = roll < 0.05 ? '#5f6573' : roll < 0.09 ? '#77806f' : roll < 0.14 ? '#8d877c' : pick(FLOOR_TONES);
-      const rough = roll < 0.05 ? 0.42 : 0.8;
+      const tone = roll < 0.05 ? '#7c7c84' : roll < 0.08 ? '#8b8f86' : pick(FLOOR_TONES);
+      const rough = roll < 0.05 ? 0.5 : 0.8;
       const seed = seedN++;
       room.solid.unit(ANIM.slab, [x, yTop - 0.04, z], slabT(room, x, z), T.slabDur, (s) => {
         const o = { color: tone, rough, flat: true, vary: 0.07, zen: 0.3 };
@@ -253,20 +260,18 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
       let p = a;
       let first = true;
       while (p < b - 0.01) {
+        let lim = b;
+        if (!topC && gaps.length) {
+          for (let pass = 0; pass < 2; pass++) for (const [g0, g1] of gaps) if (p >= g0 - 0.01 && p < g1) p = g1;
+          for (const [g0] of gaps) if (g0 > p && g0 < lim) lim = g0;
+        }
+        if (p >= b - 0.01) break;
         let len = first ? rr(r, 0.22, 0.6) : rr(r, 0.4, 0.74);
         first = false;
-        if (b - (p + len) < 0.24) len = b - p;
-        const p0 = p, p1 = p + len;
-        p = p1;
-        // niches: lower courses skip the gap
-        let s0 = p0, s1 = p1, skip = false;
-        if (!topC) for (const [g0, g1] of gaps) {
-          if (s0 >= g0 - 0.02 && s1 <= g1 + 0.02) skip = true;
-          else if (s0 < g0 && s1 > g1) s1 = g0; // (rare) spans the whole niche: keep the left part
-          else if (s0 < g1 && s1 > g1 && s0 >= g0) s0 = g1;
-          else if (s1 > g0 && s0 < g0) s1 = g0;
-        }
-        if (skip || s1 - s0 < 0.06) continue;
+        if (lim - (p + len) < 0.24) len = lim - p;
+        const s0 = p, s1 = p + len;
+        p = s1;
+        if (s1 - s0 < 0.05) continue;
         const L = s1 - s0, mid = (s0 + s1) / 2;
         const hh = ch - 0.012 + (topC ? rr(r, -0.012, 0.014) : 0);
         const inset = r() * 0.014;
@@ -275,7 +280,7 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
         const pos: V3 = axis === 'x' ? [mid, cy, perp] : [perp, cy, mid];
         const seed = seedN++;
         const roll = r();
-        const color = topC ? pick(CAP_TONES) : roll < 0.07 ? '#80796f' : roll < 0.14 ? '#5e6472' : pick(FACE_TONES);
+        const color = topC ? pick(CAP_TONES) : roll < 0.07 ? '#8a847b' : roll < 0.14 ? '#6f6f78' : pick(FACE_TONES);
         emit(pos, (s) => s.add(axis === 'x' ? chamferBox(L - 0.016, hh, dep, 0.024, seed, 3) : chamferBox(dep, hh, L - 0.016, 0.024, seed, 3), { pos, color, flat: true, rough: 0.86, vary: 0.06, zen: 0.42, ao: c === 0 ? 0.22 : 0.08 }));
       }
     }
@@ -335,6 +340,19 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
         y = y1 + 1;
       }
     }
+    // where a wall stands taller than the masonry beside it (piers, housings, the board edge) the step is faced too
+    for (const [x, y] of room.owned) {
+      if (!built(x, y)) continue;
+      const h = wallH[y * W + x], cx = ctx.wx(x), cz = ctx.wz(y);
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX[d], ny = y + DY[d];
+        if (isOpen(nx, ny)) continue;
+        const nh = !inB(nx, ny) ? h - 0.2 : built(nx, ny) ? wallH[ny * W + nx] : 0.2;
+        if (h - nh < 0.09) continue;
+        if (d < 2) faceRun(emit, 'x', cx - 0.5, cx + 0.5, cz + (d === 0 ? 0.5 : -0.5), d === 0 ? -1 : 1, nh, h - nh);
+        else faceRun(emit, 'z', cz - 0.5, cz + 0.5, cx + (d === 2 ? 0.5 : -0.5), d === 2 ? -1 : 1, nh, h - nh);
+      }
+    }
     // cores, rubble fill, caps and niche contents
     for (const [x, y] of room.owned) {
       if (!built(x, y)) continue;
@@ -349,25 +367,30 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
         if (niche) {
           // leave the niche hollow: core in three pieces
           const zb = 0.5 - 0.23;
-          s.add(G.box(x1 - x0, coreTop, zb - z0), { pos: [cx + (x0 + x1) / 2, coreTop / 2, cz + (z0 + zb) / 2], color: '#343844', rough: 0.95, zen: 0.25, vary: 0.03 });
+          s.add(G.box(x1 - x0, coreTop, zb - z0), { pos: [cx + (x0 + x1) / 2, coreTop / 2, cz + (z0 + zb) / 2], color: '#454956', rough: 0.95, zen: 0.25, vary: 0.03 });
           s.add(G.box(0.4, 0.02, 0.24), { pos: [cx, 0.03, cz + 0.38], color: '#4c5160', rough: 0.9, vary: 0 });
         } else {
-          s.add(G.box(x1 - x0, coreTop, z1 - z0), { pos: [cx + (x0 + x1) / 2, coreTop / 2, cz + (z0 + z1) / 2], color: '#343844', rough: 0.95, zen: 0.25, vary: 0.03 });
+          s.add(G.box(x1 - x0, coreTop, z1 - z0), { pos: [cx + (x0 + x1) / 2, coreTop / 2, cz + (z0 + z1) / 2], color: '#454956', rough: 0.95, zen: 0.25, vary: 0.03 });
         }
       });
-      if (full) capTile(emit, cx, cz, h + (nFaces === 0 ? 0 : 0.02));
+      if (full) capTile(emit, cx, cz, h + (nFaces === 0 ? 0 : 0.02), nFaces === 0 ? 1.0 : 1.07);
       else {
         // rubble core showing between the facing stones, like a sectioned wall
         const ix0 = -0.5 + (f[3] ? FACE_D : 0), ix1 = 0.5 - (f[2] ? FACE_D : 0), iz0 = -0.5 + (f[1] ? FACE_D : 0), iz1 = 0.5 - (f[0] ? FACE_D : 0);
-        const area = (ix1 - ix0) * (iz1 - iz0), nst = Math.round(area * 11);
+        // hearting stones laid between the facing courses: big flat pieces, a touch lower and darker than the caps
         emit([cx, 0, cz], (s) => {
-          for (let i = 0; i < nst; i++) {
-            const sz = rr(r, 0.16, 0.3);
-            s.add(G.stone(seedN++, sz, rr(r, 0.07, 0.12), sz * rr(r, 0.7, 1.1), 0, 0.2), {
-              pos: [cx + rr(r, ix0 + 0.06, ix1 - 0.06), coreTop + 0.012, cz + rr(r, iz0 + 0.06, iz1 - 0.06)], rot: [0, r() * 6.3, 0], flat: true,
-              color: pick(['#555a69', '#4b505e', '#5e6371', '#525766']), rough: 0.92, vary: 0.08, zen: 0.45,
-            });
+          const wx_ = ix1 - ix0, wz_ = iz1 - iz0, alongX = wx_ >= wz_;
+          const cuts: number[] = [0];
+          const span = alongX ? wx_ : wz_;
+          let p = 0;
+          while (p < span - 0.01) { let len = rr(r, 0.3, 0.56); if (span - (p + len) < 0.2) len = span - p; p += len; cuts.push(p); }
+          for (let i = 0; i + 1 < cuts.length; i++) {
+            const a = cuts[i], b = cuts[i + 1], m = (a + b) / 2, L = b - a - 0.012;
+            const hh = 0.1 + rr(r, -0.012, 0.012);
+            const pos: V3 = alongX ? [cx + ix0 + m, coreTop + 0.062 - hh / 2 - r() * 0.012, cz + (iz0 + iz1) / 2] : [cx + (ix0 + ix1) / 2, coreTop + 0.062 - hh / 2 - r() * 0.012, cz + iz0 + m];
+            s.add(alongX ? chamferBox(L, hh, wz_ - 0.012, 0.022, seedN++, 3.5) : chamferBox(wx_ - 0.012, hh, L, 0.022, seedN++, 3.5), { pos, rot: [rr(r, -0.012, 0.012), 0, rr(r, -0.012, 0.012)], color: pick(['#86858b', '#7e7d84', '#8c8b8f', '#787780']), flat: true, rough: 0.9, vary: 0.06, zen: 0.42 });
           }
+          if (r() < 0.22) s.add(G.stone(seedN++, 0.15, 0.08, 0.12, 0, 0.25), { pos: [cx + rr(r, ix0 + 0.08, ix1 - 0.08), coreTop + 0.07, cz + rr(r, iz0 + 0.08, iz1 - 0.08)], rot: [0, r() * 6.3, 0], flat: true, color: '#7b7a82', rough: 0.92, vary: 0.08, zen: 0.45 });
         });
       }
       if (niche) {
@@ -375,7 +398,7 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
         emit([cx, 0, zf - 0.1], (s) => {
           // dark back, side jamb stones and a little arch
           s.add(G.box(0.4, h - 0.2, 0.03), { pos: [cx, (h - 0.2) / 2 + 0.02, zf - 0.225], color: '#20232c', rough: 0.95, zen: 0.1, vary: 0 });
-          for (const sx of [-1, 1]) s.add(chamferBox(0.05, h - 0.24, 0.2, 0.012, seedN++, 1), { pos: [cx + sx * 0.2, (h - 0.24) / 2 + 0.02, zf - 0.11], color: '#8d939f', flat: true, rough: 0.85 });
+          for (const sx of [-1, 1]) s.add(chamferBox(0.05, h - 0.24, 0.2, 0.012, seedN++, 1), { pos: [cx + sx * 0.2, (h - 0.24) / 2 + 0.02, zf - 0.11], color: '#a09fa3', flat: true, rough: 0.85 });
           if (niche === 'skull') {
             s.add(G.sphere(0.058, 9, 7), { pos: [cx, ny + 0.075, zf - 0.11], scale: [1, 0.95, 1.1], color: '#d8cfb8', rough: 0.7, zen: 0.4 });
             s.add(G.box(0.07, 0.04, 0.06), { pos: [cx, ny + 0.025, zf - 0.085], color: '#c9bfa6', rough: 0.7 });
@@ -390,6 +413,18 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
     }
   }
 
+  // ───────────── foundation course: the cut edge of the diorama reads as dressed stone, not a dark slab ─────────────
+  {
+    const f = new Sculpt(6);
+    const emit = (_p: V3, fn: (q: Sculpt) => void) => fn(f);
+    faceRun(emit, 'x', -hw - 0.05, hw + 0.05, hd + 0.05, -1, -0.47, 0.47, [], 0.13);
+    faceRun(emit, 'x', -hw - 0.05, hw + 0.05, -hd - 0.05, 1, -0.47, 0.47, [], 0.13);
+    faceRun(emit, 'z', -hd + 0.08, hd - 0.08, hw + 0.05, -1, -0.47, 0.47, [], 0.13);
+    faceRun(emit, 'z', -hd + 0.08, hd - 0.08, -hw - 0.05, 1, -0.47, 0.47, [], 0.13);
+    const m = f.mesh(painted({ grain: 0.3 }), 'crypt-foundation');
+    ctx.group.add(m);
+  }
+
   // ───────────── covers for unexplored rooms ─────────────
   const coverTex = softDisc(8, 1);
   void coverTex;
@@ -402,7 +437,7 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
       continue;
     }
     const cov = new AnimSculpt(300 + room.index);
-    room.cover = cov; room.asmCover = assembling({ grain: 0.3 });
+    room.cover = cov; room.asmCover = assembling({ grain: 0.13, grainScale: 0.9 });
     const set = new Set(room.owned.map(([x, y]) => y * W + x)), used = new Set<number>();
     const plateOf = new Map<number, { pivot: V3; delay: number }>();
     const sizes: [number, number][] = [[3, 2], [2, 3], [2, 2], [3, 3], [2, 2], [2, 1], [1, 2], [1, 1]];
@@ -418,26 +453,28 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { used.add((y + j) * W + x + i); plateOf.set((y + j) * W + x + i, info); }
       const seed = seedN++;
       cov.unit(ANIM.cover, info.pivot, info.delay, 0.42, (s) => {
-        s.add(chamferBox(w - 0.012, coverTop - 0.01, h - 0.012, 0.03, seed, 1.5), { pos: [cx, (coverTop + 0.01) / 2 + rr(r, -0.006, 0.006), cz], color: pick(['#2a2e3a', '#2e323f', '#272b36']), flat: true, rough: 0.82, vary: 0.05, zen: 0.5 });
+        s.add(chamferBox(w - 0.012, coverTop - 0.01, h - 0.012, 0.03, seed, 1.5), { pos: [cx, (coverTop + 0.01) / 2 + rr(r, -0.006, 0.006), cz], color: pick(['#5a6074', '#60667a', '#545a6d']), flat: true, rough: 0.8, vary: 0.05, zen: 0.5 });
       });
     }
     // engraved floor plan: a pale line tracing the room, tick marks and a compass star
     const inRoom = (x: number, y: number) => isOpen(x, y) && own(x, y) === room.index;
-    const line = (tile: number, x: number, z: number, len: number, alongX: boolean, wide = 0.028, tone = '#5d6884') => {
+    const line = (tile: number, x: number, z: number, len: number, alongX: boolean, wide = 0.03, tone = '#8391b8') => {
       const info = plateOf.get(tile); if (!info) return;
-      cov.unit(ANIM.cover, info.pivot, info.delay, 0.42, (s) => s.add(G.box(alongX ? len : wide, 0.012, alongX ? wide : len), { pos: [x, coverTop + 0.004, z], color: tone, rough: 0.6, zen: 0.1, vary: 0 }));
+      cov.unit(ANIM.cover, info.pivot, info.delay, 0.42, (s) => s.add(G.box(alongX ? len : wide, 0.012, alongX ? wide : len), { pos: [x, coverTop + 0.004, z], color: tone, rough: 0.6, zen: 0.1, vary: 0, glow: 0.05 }));
     };
     let sx = 0, sz = 0;
     for (const [x, y] of room.open) {
       const cx = ctx.wx(x), cz = ctx.wz(y), k = y * W + x, ins = 0.16;
       sx += cx; sz += cz;
       const n = !inRoom(x, y - 1), s = !inRoom(x, y + 1), e = !inRoom(x + 1, y), w = !inRoom(x - 1, y);
-      const xa = cx - 0.5 + (w ? ins : inRoom(x - 1, y - 1) || !n ? 0 : -ins), xb = cx + 0.5 - (e ? ins : 0);
-      void xa;
-      if (n) line(k, cx + ((w ? ins : -ins) - (e ? ins : -ins)) / 2 * (inRoom(x - 1, y - 1) ? 0 : 1), cz - 0.5 + ins, xb - (cx - 0.5 + (w ? ins : inRoom(x - 1, y - 1) ? ins : -ins)) + 0.001, true);
-      if (s) line(k, cx + ((w ? ins : -ins) - (e ? ins : -ins)) / 2 * (inRoom(x - 1, y + 1) ? 0 : 1), cz + 0.5 - ins, xb - (cx - 0.5 + (w ? ins : inRoom(x - 1, y + 1) ? ins : -ins)) + 0.001, true);
-      if (w) line(k, cx - 0.5 + ins, cz, 1 - (n ? ins : -ins) - (s ? ins : -ins), false);
-      if (e) line(k, cx + 0.5 - ins, cz, 1 - (n ? ins : -ins) - (s ? ins : -ins), false);
+      const span = (lo: boolean, hi: boolean, loDiag: boolean, hiDiag: boolean, c: number): [number, number] => {
+        const a0 = lo ? c - 0.5 + ins : loDiag ? c - 0.5 - ins : c - 0.5, a1 = hi ? c + 0.5 - ins : hiDiag ? c + 0.5 + ins : c + 0.5;
+        return [(a0 + a1) / 2, a1 - a0 + 0.02];
+      };
+      if (n) { const [m, l] = span(w, e, inRoom(x - 1, y - 1), inRoom(x + 1, y - 1), cx); line(k, m, cz - 0.5 + ins, l, true); }
+      if (s) { const [m, l] = span(w, e, inRoom(x - 1, y + 1), inRoom(x + 1, y + 1), cx); line(k, m, cz + 0.5 - ins, l, true); }
+      if (w) { const [m, l] = span(n, s, inRoom(x - 1, y - 1), inRoom(x - 1, y + 1), cz); line(k, cx - 0.5 + ins, m, l, false); }
+      if (e) { const [m, l] = span(n, s, inRoom(x + 1, y - 1), inRoom(x + 1, y + 1), cz); line(k, cx + 0.5 - ins, m, l, false); }
       // faint survey ticks
       if ((x + y) % 2 === 0) { line(k, cx, cz, 0.16, true, 0.014, '#454e66'); line(k, cx, cz, 0.16, false, 0.014, '#454e66'); }
     }
@@ -445,8 +482,8 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
     const mx = Math.round(sx / nOpen + 0.5) - 0.5, mz = Math.round(sz / nOpen + 0.5) - 0.5;
     const ct = ctx.tileAt(mx, mz), ck = ct.y * W + ct.x, cinfo = plateOf.get(ck);
     if (cinfo) cov.unit(ANIM.cover, cinfo.pivot, cinfo.delay, 0.42, (s) => {
-      for (let i = 0; i < 4; i++) s.add(G.cone(0.05, 0.3, 4).rotateX(Math.PI / 2), { pos: [mx + Math.sin(i * Math.PI / 2) * 0.17, coverTop + 0.002, mz + Math.cos(i * Math.PI / 2) * 0.17], rot: [0, i * Math.PI / 2, 0], scale: [1, 0.12, 1], color: i === 2 ? '#8d7a4c' : '#66718c', rough: 0.55, metal: i === 2 ? 0.6 : 0, zen: 0.1, vary: 0 });
-      s.add(new THREE.RingGeometry(0.34, 0.365, 28).rotateX(-Math.PI / 2), { pos: [mx, coverTop + 0.007, mz], color: '#5d6884', rough: 0.6, zen: 0.1, vary: 0 });
+      for (let i = 0; i < 4; i++) s.add(G.cone(0.05, 0.3, 4).rotateX(Math.PI / 2), { pos: [mx + Math.sin(i * Math.PI / 2) * 0.17, coverTop + 0.002, mz + Math.cos(i * Math.PI / 2) * 0.17], rot: [0, i * Math.PI / 2, 0], scale: [1, 0.12, 1], color: i === 2 ? '#b89a58' : '#8391b8', rough: 0.55, metal: i === 2 ? 0.6 : 0, zen: 0.1, vary: 0, glow: 0.05 });
+      s.add(new THREE.RingGeometry(0.34, 0.365, 28).rotateX(-Math.PI / 2), { pos: [mx, coverTop + 0.007, mz], color: '#8391b8', rough: 0.6, zen: 0.1, vary: 0, glow: 0.05 });
     });
   }
 
@@ -465,8 +502,9 @@ export function buildCrypt(def: BoardDef, stage: Stage): BoardView {
       const emit = (_p: V3, fn: (q: Sculpt) => void) => fn(s);
       faceRun(emit, 'x', -0.5, 0.5, 0.5, -1, 0.0, h);
       faceRun(emit, 'x', -0.5, 0.5, -0.5, 1, 0.0, h);
-      s.add(G.box(0.98, h - 0.075, 0.86), { pos: [0, (h - 0.075) / 2, 0], color: '#343844', rough: 0.95, zen: 0.25, vary: 0.03 });
-      for (let i = 0; i < 5; i++) { const sz = rr(r, 0.16, 0.28); s.add(G.stone(seedN++, sz, 0.1, sz * 0.9, 0, 0.2), { pos: [rr(r, -0.4, 0.4), h - 0.065, rr(r, -0.16, 0.16)], rot: [0, r() * 6.3, 0], flat: true, color: pick(['#555a69', '#4b505e', '#5e6371']), rough: 0.92, vary: 0.08, zen: 0.45 }); }
+      s.add(G.box(0.98, h - 0.075, 0.86), { pos: [0, (h - 0.075) / 2, 0], color: '#454956', rough: 0.95, zen: 0.25, vary: 0.03 });
+      let p = -0.5;
+      while (p < 0.49) { let len = rr(r, 0.3, 0.5); if (0.5 - (p + len) < 0.2) len = 0.5 - p; s.add(chamferBox(len - 0.012, 0.1, 0.468, 0.022, seedN++, 3.5), { pos: [p + len / 2, h - 0.06 - r() * 0.012, 0], color: pick(['#86858b', '#7e7d84', '#8c8b8f']), flat: true, rough: 0.9, vary: 0.06, zen: 0.42 }); p += len; }
       seedN = keep;
     },
     add: (o) => ctx.group.add(o),
