@@ -94,12 +94,12 @@ export function buildHud(g: Game): HudModel {
     }
   }
   let dialogue: DialogueView | null = null;
-  if (s.mode === 'dialogue' && s.dialogue) {
+  if (s.mode === 'dialogue' && s.dialogue && !g.holdDialogue) {
     const d = g.content.scenario.dialogues.find((x) => x.id === s.dialogue!.id), line = d?.lines[s.dialogue.line];
     if (d && line) { const sp = g.speaker(line.speaker); dialogue = { speaker: sp.name, title: sp.title, portrait: sp.model ? portraitOf(g.stage, sp.model) : '', team: sp.team, text: line.text, mood: line.mood, index: s.dialogue.line, count: d.lines.length }; }
   }
   let choice: ChoiceView | null = null;
-  if (s.mode === 'choice' && s.choice && !g.busy) {
+  if (s.mode === 'choice' && s.choice && !g.busy && !g.holdDialogue) {
     const sp = s.choice.speaker ? g.speaker(s.choice.speaker) : null, standing = s.party.filter((id) => s.units[id] && !s.units[id].downed);
     choice = { prompt: s.choice.prompt, speaker: sp?.name, portrait: sp?.model ? portraitOf(g.stage, sp.model) : undefined, options: s.choice.options.map((o) => {
       let check: ChoiceView['options'][number]['check'];
@@ -111,7 +111,7 @@ export function buildHud(g: Game): HudModel {
   let hint = '';
   if (g.diceAwait) hint = 'Drag the dice and let go — or press Space to roll';
   else if (g.busy) hint = '';
-  else if (s.mode === 'dialogue') hint = 'Click or press Space to continue';
+  else if (s.mode === 'dialogue' && !g.holdDialogue) hint = 'Click or press Space to continue';
   else if (s.mode === 'choice') hint = 'Choose how the party responds';
   else if (g.armed?.kind === 'ability') hint = `Choose a target for ${g.content.abilities[g.armed.id]?.name} — right-click or Esc to cancel`;
   else if (g.armed?.kind === 'item') hint = `Choose who receives ${g.content.items[g.armed.id]?.name} — right-click or Esc to cancel`;

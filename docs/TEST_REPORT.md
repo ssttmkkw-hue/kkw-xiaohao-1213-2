@@ -28,7 +28,9 @@ run, it says so. The environment matters for reading the numbers:
 | `adventure` | a scripted player completes the whole adventure on 24 seeds without one rejected action; both endings; companion mode with each hero as the player character; the spirit decision changes the ambush; win-rate bands for the three fights |
 
 Type-check (`tsc --noEmit`, strict): **clean**. Production build (`npm run build`): **succeeds** — 1.59 MB of
-JavaScript (484 kB gzip), 108 kB CSS, fonts; `dist/` is 2.9 MB in total.
+JavaScript (484 kB gzip), 108 kB CSS, fonts; `dist/` is 2.9 MB in total. The built
+bundle, served by `vite preview`, was started headlessly: title → *New Adventure* → *Begin* reaches the opening
+conversation with no page errors.
 
 ## 2. Dice honesty — pass
 
@@ -78,14 +80,16 @@ Driven with Playwright mouse and keyboard events against `index.html` (no intern
 | Companion orders | order chip on a companion's card → *Defend* | **pass** — order stored on that hero |
 | Satchel item | `I`, *Use* on the tonic (satchel closes), click the wounded mage's card | **pass** — mage healed 5 → 16, tonic consumed |
 | Pause → *How to Play* | button in the pause menu | **pass** |
+| Skill check on an object | click the kite in the elm, pick *Coax the kite out…* (Finesse 10, 85 % shown), `Space` | **pass** — the conversation that follows stays hidden while the dice wait, `Space` throws them (11 + 6 = 17 vs 10), then the kite comes free and the conversation opens |
+| Peaceful boss resolution | shortcuts: jump to the crypt, doors opened and two pylons quenched by the test; then the party **walks** into the hall (the fight starts by itself), the last pylon is clicked in the Tactical view, *Unweave the runes* chosen (Arcana 9), `Space` throws | **pass** — fight ends as *Peace Restored*, decision recorded as "Cut the three threads and released the Sentinel from its vigil", the Sentinel stays as a kneeling statue, the lantern turns from cold blue to warm gold; quick save + quick load in that state restores the statue; 0 errors |
 | Dice thrown by hand | press on the held dice, drag, release | **pass** — the throw is accepted and the dice fly |
 | Defeat | party reduced to 1 HP (test shortcut), turns ended until all four fall | **pass** — menu titled *The Party Has Fallen* with Load / Restart Encounter / Restart Adventure / Settings / How to Play / Quit; `Esc` cannot "resume" |
 | Restart Encounter | button on that menu | **pass** — state returns to the opening of the same fight |
 | Settings variants | written to the same settings store the panel uses | Physical Piece mode, high contrast + always-on grid + 130 % text: **rendered** (screenshots inspected); reduced motion: toggled without error |
 | Whole adventure with the real interface on screen | scripted director issuing the actions; real HUD, dialogue, dice and summary screens; fast-forward ×14 | **pass, twice** — run A: 263 actions, 93 dice, 4 criticals, 1 fumble, 42 turns, 11 / 12 checks, 268 damage, 77 healing, 3 heroes downed, 7 / 9 secrets; run B (after the fixes in §6): 254 actions, 93 dice, 4 criticals, 3 fumbles, 41 turns, 10 / 12 checks, 262 damage, 58 healing, 0 heroes downed, 6 / 9 secrets. Both ended by destroying the Sentinel; 0 page errors in each |
 
-Both endings have therefore been reached in the real build: *calmed* in the harness run (§3.1) and *destroyed* in the
-real-interface run above (different seeds).
+Both endings have therefore been reached in the real build: *calmed* in the harness run (§3.1) and in the
+boss-hall run above, *destroyed* in the two full real-interface runs.
 
 Not exercised with real input (implemented; covered only by the engine tests or by a smoke test):
 
@@ -151,6 +155,9 @@ calls, triangles, preset and render size. `?quality=performance|balanced|high|ul
 | Real-interface run | Dice blew out to white in the tray close-up | first version of the tray lamp was too strong | lamp reduced to a third |
 | Real-interface run | Two speech bubbles of adjacent heroes overlapped | bubbles were independent | a new line takes over from a nearby older one |
 | Real-interface run | Summary page headed with the raw outcome id ("DESTROYED") | id shown as label | readable ending labels |
+| Peaceful-ending run | When a skill check led straight into a conversation, the conversation panel appeared before the dice were thrown and took the `Space` key | the interface showed the conversation as soon as the rules had opened it | conversations and choices stay hidden until the events before them have been presented; waiting dice always receive `Space` |
+| Peaceful-ending run | A rune pylon standing in front of the Sentinel could not be clicked | figures always won the click over objects | the nearer of figure and object wins |
+| Peaceful-ending run | The calmed Sentinel faded away although the story says it kneels and stays | every enemy figure was removed when a fight ended | after the peaceful resolution the figure kneels before the dais and remains as a statue (rebuilt when a save is loaded) |
 | Review | `E` both ended the turn and rotated the camera | two layers listened to the same key | camera rotation moved to `Z` / `X`; keys documented in *How to Play* |
 | Review | Portraits were washed out to white | portrait renderer read an 8-bit target before tone mapping | portraits rendered to a float target and tone-mapped |
 
@@ -173,3 +180,20 @@ Seen during the runs above and not fixed in V0.1:
 * **Speech bubbles** of two figures standing far apart can still cover scenery or each other's name plates.
 
 Wider limitations of the design and content are listed in [`LIMITATIONS.md`](LIMITATIONS.md).
+
+## 8. Runtime screenshots
+
+`docs/screenshots/` holds unretouched frames captured from the running game by the headless driver (software
+renderer, 1280 × 720 at the Balanced preset unless noted; 960 × 540 at Performance for 25–29).
+
+| Files | What they show |
+| --- | --- |
+| `01`–`03` | title screen, party setup, opening narration |
+| `04`–`07` | Lanternbrook in the Tabletop, Immersive Miniature and Tactical cameras; a conversation |
+| `08`–`10` | the Whisperwood in Tabletop and Immersive views; the close-up when the spirit is befriended |
+| `11`–`14` | targeting preview with hit chance, dice held in the tray, the result, movement range in battle |
+| `15`–`18` | the crypt: entry hall, the Wardens' fight, the Sentinel's hall, the boss fight |
+| `19`–`21` | the peaceful resolution: the pylon's skill-check prompt, the hall afterwards, the Sentinel at rest before the relit lantern |
+| `22` | the end-of-adventure summary |
+| `23`–`29` | pause menu, settings, the defeat menu, companion orders, Physical Piece mode, high contrast + grid + large text, the satchel |
+

@@ -145,6 +145,7 @@ export function createUi(parent: HTMLElement, handlers: UiHandlers, settings: Se
     if (activate && onControl) return;                    // let the focused control do its thing
     if (typing) return;
 
+    if (k === ' ' && dice.canThrow()) { e.preventDefault(); if (!e.repeat) dice.throwNow(); return; }   // waiting dice always win the Space key
     if (dialogue.isOpen()) {
       if (dialogue.isChoice()) { if (/^[1-9]$/.test(k)) { e.preventDefault(); if (!e.repeat) dialogue.chooseKey(Number(k)); } return; }
       if (activate) { e.preventDefault(); if (!e.repeat) dialogue.advance(); }

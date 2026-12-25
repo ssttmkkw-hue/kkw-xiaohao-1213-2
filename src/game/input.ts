@@ -55,8 +55,9 @@ export class Input {
       if (d < Math.max(0.3, (m.spec.baseRadius ?? 0.34) * m.spec.scale) && t < bestT) { bestT = t; out.unitId = id; best = d; }
     }
     void best;
-    // board objects: anchors and standing figures
-    if (!out.unitId) {
+    // board objects: anchors and standing figures. When a figure and an object are both under the pointer,
+    // the one nearer to the camera wins (a pylon in front of the boss must stay clickable).
+    {
       let bo = Infinity;
       for (const d of g.boardDef().objects) {
         const o = g.board.objects.get(d.id); if (!o || !o.group.visible || !d.interactions?.length) continue;
@@ -66,6 +67,7 @@ export class Input {
         const dd = Math.sqrt(ray.distanceSqToSegment(a, b, c1, c2)), t = c1.distanceTo(ray.origin);
         if (dd < 0.42 && t < bo) { bo = t; out.objectId = d.id; }
       }
+      if (out.unitId && out.objectId) { if (bo < bestT) out.unitId = null; else out.objectId = null; }
     }
     // tile under the pointer
     const hits = g.rig.ray(cx, cy).intersectObjects(g.board.pickMeshes, true);

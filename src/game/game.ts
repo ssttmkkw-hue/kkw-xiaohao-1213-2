@@ -196,6 +196,26 @@ export class Game {
     if (hidden || !isTileRevealed(this.content, this.state, u.pos.x, u.pos.y)) m.group.visible = isTileRevealed(this.content, this.state, u.pos.x, u.pos.y);
     return m;
   }
+  /** the Sentinel at rest: after the peaceful resolution its figure stays in the hall as a kneeling statue */
+  statue: Mini | null = null;
+  /** turn a unit's miniature into the statue (it stops being a unit: no plate, no ring, not selectable) */
+  keepAsStatue(id: Id): void {
+    const m = this.minis.get(id); if (!m) return;
+    for (const h of this.statusFx.get(id)?.values() ?? []) h.dispose();
+    this.statusFx.delete(id); this.worldui.removePlate(id); this.minis.delete(id);
+    if (this.inspectId === id) this.inspectId = null;
+    this.statue?.dispose(); this.statue = m; m.setRing(null);
+    const dais = this.board?.objects.get('c_pedestal')?.anchor; if (dais) m.face(dais);
+    m.setBase('dormant', 1.6);
+  }
+  private placeStatue(): void {
+    const at = this.content.scenario.encounters.find((e) => e.id === 'sentinel')?.enemies[0]?.pos; if (!at) return;
+    const m = createMini('sentinel', 0.5);
+    m.setPosition(this.tilePos(at)); m.setMode(this.settings.value.minis);
+    const dais = this.board?.objects.get('c_pedestal')?.anchor; if (dais) m.face(dais, true); else m.face(facingToRot(0), true);
+    m.setBase('dormant', 0.001);
+    this.unitLayer.add(m.group); this.statue = m;
+  }
   removeMini(id: Id): void {
     const m = this.minis.get(id); if (!m) return;
     for (const h of this.statusFx.get(id)?.values() ?? []) h.dispose();
@@ -262,6 +282,7 @@ export class Game {
   async transitionToBoard(boardId: Id, instant = false, atmosphere?: string): Promise<void> {
     if (!instant) { this.sfx('page_turn'); await this.fade(1, 0.55); }
     for (const id of [...this.minis.keys()]) this.removeMini(id);
+    if (this.statue) { this.statue.dispose(); this.statue = null; }
     this.worldui.clearPlates(); this.worldui.clearNarration(); this.overlay.setBoard(null); this.prompt = null; this.armed = null; this.inspectId = null;
     if (this.board) { this.board.group.removeFromParent(); this.board.dispose(); this.board = null; }
     const inScene = (o: THREE.Object3D | null): boolean => { for (; o; o = o.parent) if (o === this.stage.scene) return true; return false; };
@@ -278,6 +299,7 @@ export class Game {
     this.refreshObjectVisibility();
     this.overlay.setBoard(board);
     for (const u of Object.values(this.state.units)) this.spawnMini(u);
+    if (def.id === 'crypt' && this.state.flags.sentinel === 'calmed') this.placeStatue();
     this.presenter.sync();
     for (const z of this.state.combat?.zones ?? []) this.setZone(z.id, z);
     const atmo = atmosphere ?? def.atmosphere;
@@ -381,6 +403,8 @@ export class Game {
   }
   /** chronicle lines written after this event sequence number are not shown yet (see Presenter.play) */
   shownSeq = Infinity;
+  /** true while a conversation or choice exists in the state but its turn in the presentation has not come yet */
+  holdDialogue = false;
   private shownObj = new Map<string, string>();
   /** what an object should look like: usually its state; the Lantern burns a cold, restless blue until its warden is at peace */
   visualState(objectId: string, state: string): string {
@@ -630,6 +654,7 @@ export class Game {
     this.cards.update(raw, t);
     { const want = this.diceShot || this.dice.busy || this.diceAwait ? 24 : 14; this.trayLamp.intensity += (want - this.trayLamp.intensity) * (1 - Math.exp(-raw * 3)); }
     for (const m of this.minis.values()) m.update(dt, t);
+    this.statue?.update(dt, t);
     this.dice.update(this.paused ? 0 : raw * (this.fast ? Math.min(this.fastFactor, 6) : 1));
     this.vfx.update(dt, t);
     this.overlay.update(raw, t);

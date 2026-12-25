@@ -63,16 +63,23 @@ export class Presenter {
     if (g.settings.value.barks) g.audio.voice(u.defId, text);
   }
 
+  /** the fight that just ended was resolved without destroying the foe */
+  private calmed = false;
   async play(events: GameEvent[]): Promise<void> {
     // chronicle lines are held back until the moment they describe has been shown (no spoilers before the dice land)
     const base = this.g.state.eventSeq - events.length;
+    let talkAt = -1;   // index of the first event that opens or continues a conversation
+    for (let i = events.length - 1; i >= 0; i--) { const t = events[i].type; if (t === 'dialogueStarted' || t === 'dialogueLine' || t === 'choiceOffered') talkAt = i; }
     for (let i = 0; i < events.length; i++) {
       const ev = events[i];
       this.trace = ev.type; this.g.shownSeq = base + i;
+      // a conversation that the rules have already opened stays off screen until the events before it (a dice
+      // throw, an attack, a door) have been acted out
+      this.g.holdDialogue = talkAt > i;
       try { await this.one(ev); } catch (e) { console.error('presentation error', ev.type, e); }
       this.g.hud();
     }
-    this.g.shownSeq = Infinity;
+    this.g.shownSeq = Infinity; this.g.holdDialogue = false;
     this.sync();
   }
   /** snap every shadow value to the true state */
@@ -97,7 +104,13 @@ export class Presenter {
       case 'boardEntered': await g.transitionToBoard(ev.boardId); break;
       case 'chapter': g.sfx('chapter'); await ui.banner('chapter', `Chapter ${ev.chapter} — ${ev.title}`, ev.subtitle, 2.6); break;
       case 'unitSpawned': await this.spawn(ev.unitId, ev.reason); break;
-      case 'unitRemoved': { const m = g.minis.get(ev.unitId); if (m) { await m.fadeTo(0, 0.5); g.removeMini(ev.unitId); } break; }
+      case 'unitRemoved': {
+        const m = g.minis.get(ev.unitId);
+        // peaceful resolution: the Sentinel does not vanish — it kneels before the dais and stays as a statue
+        if (m && this.calmed && m.spec.id === 'sentinel') { g.rig.focus(m.position); g.keepAsStatue(ev.unitId); g.sfx('stone_grind'); await g.wait(1.8); }
+        else if (m) { await m.fadeTo(0, 0.5); g.removeMini(ev.unitId); }
+        break;
+      }
       case 'unitMoved': await this.move(ev.unitId, ev.path, ev.mode); break;
       case 'partyMoved': await Promise.all(ev.moves.map((mv, i) => g.wait(i * 0.09).then(() => this.move(mv.unitId, mv.path, 'walk', i > 0)))); break;
       case 'combatStarted': {
@@ -163,6 +176,7 @@ export class Presenter {
         break;
       }
       case 'combatEnded': {
+        this.calmed = ev.outcome === 'calmed';
         for (const m of g.minis.values()) m.setRing(null);
         g.clearZones(); g.syncPlates();
         if (ev.outcome === 'lost') { g.music('none'); g.sfx('defeat_sting'); await ui.banner('defeat', 'The Light Falters', 'Your party has fallen.', 2.2); }

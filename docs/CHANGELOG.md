@@ -63,7 +63,10 @@ What exactly was run, and with what result, is in [`TEST_REPORT.md`](TEST_REPORT
 * Four chapters, 59 authored interactions on 40 board objects, a non-combat resolution for the forest spirit, three fights and
   a boss with two endings (destroy or calm), an epilogue that reflects your choices and a statistics page.
   **Verified**: both endings reached in automated playthroughs of the real build (calmed in the text-interface
-  harness, destroyed with the full interface on screen) and in a scripted engine playthrough.
+  harness, destroyed twice with the full interface on screen), the peaceful resolution also played with mouse and
+  keyboard from the hall's threshold, and both in a scripted engine playthrough.
+* After the peaceful resolution the Sentinel remains in its hall as a kneeling statue and the lantern burns warm
+  instead of cold blue. **Rendered.**
 
 ### Interface
 
