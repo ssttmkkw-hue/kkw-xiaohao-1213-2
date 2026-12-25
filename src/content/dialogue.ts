@@ -45,6 +45,7 @@ export const DIALOGUES: DialogueDef[] = [
       { type: 'setFlag', flag: 'questAccepted', value: true },
       { type: 'objective', id: 'speak_maren', done: true },
       { type: 'objective', id: 'prepare', text: 'Optional — prepare in the village: visit the inn, the market and the forge' },
+      { type: 'if', when: { all: [{ flag: 'bramMet' }, { flag: 'odileMet' }, { flag: 'hildaMet' }] }, then: [{ type: 'objective', id: 'prepare', done: true }] },
       { type: 'objective', id: 'to_forest', text: 'Take the north road into the Whisperwood' },
     ],
   },

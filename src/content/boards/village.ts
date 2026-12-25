@@ -1,5 +1,11 @@
-import type { BoardDef } from '../../engine/types';
+import type { BoardDef, Effect } from '../../engine/types';
 import { LEGEND } from './legend';
+
+/** the optional errand is done once all three neighbours have been visited (it only exists after Maren has asked) */
+const PREPARED: Effect = {
+  type: 'if', when: { all: [{ flag: 'bramMet' }, { flag: 'odileMet' }, { flag: 'hildaMet' }] },
+  then: [{ type: 'objective', id: 'prepare', done: true }],
+};
 
 /** Board A — Lanternbrook Village. The adventure hub: no combat, lots to look at. */
 export const VILLAGE: BoardDef = {
@@ -37,7 +43,7 @@ export const VILLAGE: BoardDef = {
       interactions: [
         {
           id: 'examine', label: 'Examine the empty shrine', hint: 'Something lingers on the stone',
-          when: { all: [{ flag: 'questAccepted' }, { notFlag: 'shrineExamined' }, { object: 'shrine', state: 'empty' }] },
+          when: { all: [{ flag: 'questAccepted' }, { notFlag: 'shrineExamined' }, { notFlag: 'lanternRecovered' }, { object: 'shrine', state: 'empty' }] },
           check: { stat: 'arcana', dc: 10, label: 'Read the magical residue' },
           effects: [{ type: 'setFlag', flag: 'shrineExamined', value: true }, { type: 'setFlag', flag: 'clueFrost', value: true }, { type: 'dialogue', id: 'shrine_success' }],
           failEffects: [{ type: 'setFlag', flag: 'shrineExamined', value: true }, { type: 'narrate', text: 'Cold stone, a ring of soot, a smell like rain on iron. Whatever happened here keeps its secret.' }],
@@ -66,21 +72,21 @@ export const VILLAGE: BoardDef = {
     {
       id: 'bram', kind: 'npc', name: 'Bram the Innkeeper', pos: { x: 3, y: 5 }, state: 'idle', facing: 0, props: { model: 'innkeeper' },
       interactions: [
-        { id: 'talk', label: 'Talk to Bram', when: { notFlag: 'bramMet' }, effects: [{ type: 'setFlag', flag: 'bramMet', value: true }, { type: 'dialogue', id: 'bram_meet' }] },
+        { id: 'talk', label: 'Talk to Bram', when: { notFlag: 'bramMet' }, effects: [{ type: 'setFlag', flag: 'bramMet', value: true }, PREPARED, { type: 'dialogue', id: 'bram_meet' }] },
         { id: 'again', label: 'Talk to Bram', when: { flag: 'bramMet' }, effects: [{ type: 'bark', speaker: 'bram', text: 'First round\'s on the house when that lamp is lit again. Second round too, if you tell the story well.' }] },
       ],
     },
     {
       id: 'odile', kind: 'npc', name: 'Odile the Herbwife', pos: { x: 3, y: 8 }, state: 'idle', facing: 3, props: { model: 'merchant' },
       interactions: [
-        { id: 'talk', label: 'Browse Odile\'s stall', when: { notFlag: 'odileMet' }, effects: [{ type: 'setFlag', flag: 'odileMet', value: true }, { type: 'dialogue', id: 'odile_meet' }] },
+        { id: 'talk', label: 'Browse Odile\'s stall', when: { notFlag: 'odileMet' }, effects: [{ type: 'setFlag', flag: 'odileMet', value: true }, PREPARED, { type: 'dialogue', id: 'odile_meet' }] },
         { id: 'again', label: 'Talk to Odile', when: { flag: 'odileMet' }, effects: [{ type: 'bark', speaker: 'odile', text: 'Drink it *before* you fall over, loves. It works better that way.' }] },
       ],
     },
     {
       id: 'hilda', kind: 'npc', name: 'Hilda Emberhand', pos: { x: 15, y: 6 }, state: 'idle', facing: 0, props: { model: 'smith', offsetY: 0.3 },
       interactions: [
-        { id: 'talk', label: 'Talk to Hilda', when: { notFlag: 'hildaMet' }, effects: [{ type: 'setFlag', flag: 'hildaMet', value: true }, { type: 'dialogue', id: 'hilda_meet' }] },
+        { id: 'talk', label: 'Talk to Hilda', when: { notFlag: 'hildaMet' }, effects: [{ type: 'setFlag', flag: 'hildaMet', value: true }, PREPARED, { type: 'dialogue', id: 'hilda_meet' }] },
         { id: 'again', label: 'Talk to Hilda', when: { flag: 'hildaMet' }, effects: [{ type: 'bark', speaker: 'hilda', text: 'Steel remembers who looked after it. Bring it back in one piece.' }] },
       ],
     },

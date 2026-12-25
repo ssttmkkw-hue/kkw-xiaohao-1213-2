@@ -163,7 +163,14 @@ describe('attack rolls', () => {
     gmStatus(state, 'goblin', 'marked', 3);
     expect(previewAbility(A, state, 'mage', 'arcane_bolt', { targetId: 'g1' }).hitChance).toBe(95);
     expect(first(rig(state, use('mage', 'arcane_bolt', 'g1'), natural(2))).hit).toBe(true);
+    // the chronicle explains a hit whose total is below the defence…
+    expect(state.log[state.log.length - 1].text).toMatch(/hits .*\(cannot miss\) for \d+/);
     expect(first(rig(state, use('mage', 'arcane_bolt', 'g1'), natural(1))).hit).toBe(false);
+    // …and says nothing of the kind when the roll would have landed anyway
+    state.units.mage.stats.accuracy = 30;
+    giveTurn(state, 'mage');
+    expect(first(rig(state, use('mage', 'arcane_bolt', 'g1'), natural(10))).hit).toBe(true);
+    expect(state.log[state.log.length - 1].text).not.toMatch(/cannot miss/);
   });
 
   it('applies resistances and vulnerabilities', () => {

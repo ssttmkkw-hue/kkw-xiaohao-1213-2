@@ -364,6 +364,11 @@ export interface TriggerDef {
   condition?: Condition;
   once: boolean;
   effects: Effect[];
+  /**
+   * For 'enterTiles' triggers: while this holds, a party that is exploring stops short of the tiles instead of
+   * walking onto them (a trap the party has already spotted), and `text` is narrated.
+   */
+  halt?: { when: Condition; text: string };
 }
 
 export interface EncounterEnemy {

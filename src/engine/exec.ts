@@ -364,6 +364,8 @@ function execAbility(ctx: Ctx, unit: UnitState, use: ResolvedUse): void {
   let roll: RollResult | undefined;
   const results: TargetResult[] = [];
   const pairs: { t: UnitState; res: TargetResult }[] = [];
+  /** targets hit only because the ability cannot miss them (the roll alone would not have landed) */
+  const sureHits = new Set<Id>();
   const heroRoller = unit.team === 'heroes';
 
   for (const t of targets) {
@@ -374,6 +376,7 @@ function execAbility(ctx: Ctx, unit: UnitState, use: ResolvedUse): void {
       const r = resolveNatural(natural, p.modifier, p.defence, p.critMin, p.sure);
       res.hit = r.hit;
       res.crit = r.crit;
+      if (r.hit && !r.crit && p.sure && natural + p.modifier < p.defence) sureHits.add(t.id);
       if (!roll) {
         roll = makeRoll(ctx, 'attack', ab.name, unit, natural, p.mods, dice);
         roll.target = p.defence;
@@ -484,7 +487,7 @@ function execAbility(ctx: Ctx, unit: UnitState, use: ResolvedUse): void {
 
   // ── log (the ability line goes before the lines its consequences produced) ──
   const caused = state.log.splice(logMark >= 0 ? state.log.findIndex((l) => l.seq === logMark) + 1 : 0);
-  logAbility(ctx, unit, ab, roll, pairs);
+  logAbility(ctx, unit, ab, roll, pairs, sureHits);
   for (const l of caused) { l.seq = state.log[state.log.length - 1].seq + 1; state.log.push(l); }
 
   // ── afterwards ──
@@ -502,7 +505,7 @@ function execAbility(ctx: Ctx, unit: UnitState, use: ResolvedUse): void {
   if (retreat > 0 && alive(ctx, unit) && use.primary) doRetreat(ctx, unit, use.primary.pos, retreat);
 }
 
-function logAbility(ctx: Ctx, unit: UnitState, ab: AbilityDef, roll: RollResult | undefined, pairs: { t: UnitState; res: TargetResult }[]): void {
+function logAbility(ctx: Ctx, unit: UnitState, ab: AbilityDef, roll: RollResult | undefined, pairs: { t: UnitState; res: TargetResult }[], sureHits?: Set<Id>): void {
   const who = nm(ctx, unit);
   if (roll) {
     const head = `${who} — ${ab.name}: ${roll.natural}${roll.modifier >= 0 ? '+' : ''}${roll.modifier} = ${roll.total}${roll.target !== undefined ? ` vs ${roll.target}` : ''}`;
@@ -510,9 +513,11 @@ function logAbility(ctx: Ctx, unit: UnitState, ab: AbilityDef, roll: RollResult 
     const parts = pairs.map(({ t, res }) => {
       const tn = ctx.content.units[t.defId].name;
       if (!res.hit) return res.damage > 0 ? `${tn} is grazed for ${res.damage}` : `misses ${tn}`;
-      return `${res.crit ? 'CRITS' : 'hits'} ${tn} for ${res.damage}${res.absorbed ? ` (${res.absorbed} absorbed)` : ''}${res.downed ? ' — down!' : ''}`;
+      const sure = sureHits?.has(t.id) ? ' (cannot miss)' : '';
+      return `${res.crit ? 'CRITS' : 'hits'} ${tn}${sure} for ${res.damage}${res.absorbed ? ` (${res.absorbed} absorbed)` : ''}${res.downed ? ' — down!' : ''}`;
     });
-    log(ctx, 'roll', `${head} — ${parts.join('; ')}.`);
+    const body = parts.join('; ');
+    log(ctx, 'roll', `${head} — ${body}${/[.!?]$/.test(body) ? '' : '.'}`);
     return;
   }
   const parts: string[] = [];
@@ -1145,9 +1150,10 @@ function runEffect(ctx: Ctx, e: Effect, actor: Id | undefined): void {
     case 'objective': {
       const o = state.objectives.find((x) => x.id === e.id);
       if (o) {
+        const was = o.done, said = o.text;
         if (e.text !== undefined) o.text = e.text;
         if (e.done !== undefined) o.done = e.done;
-        emit(ctx, { type: 'objective', id: o.id, text: o.text, done: o.done });
+        if (o.done !== was || o.text !== said) emit(ctx, { type: 'objective', id: o.id, text: o.text, done: o.done });
       } else if (e.text !== undefined) {
         const n = { id: e.id, text: e.text, done: e.done ?? false };
         state.objectives.push(n);
@@ -1547,7 +1553,14 @@ function execUseItem(ctx: Ctx, u: ItemUse): void {
   if (u.tile) ev.tile = copy(u.tile);
   emit(ctx, ev);
   for (const b of buffered) ctx.events.push(b);
-  log(ctx, 'action', `${nm(ctx, unit)} uses ${item.name}${u.target && u.target.id !== unit.id ? ` on ${nm(ctx, u.target)}` : ''}.`);
+  const notes: string[] = [];
+  for (const r of results) {
+    const t = state.units[r.unitId]; if (!t) continue;
+    if (r.healed > 0) notes.push(`${nm(ctx, t)} +${r.healed} hp${r.revived ? ' (revived)' : ''}`);
+    else if (r.damage > 0) notes.push(`${nm(ctx, t)} −${r.damage} hp${r.downed ? ' — down!' : ''}`);
+  }
+  const outcome = notes.join(', ');
+  log(ctx, 'action', `${nm(ctx, unit)} uses ${item.name}${u.target && u.target.id !== unit.id ? ` on ${nm(ctx, u.target)}` : ''}${outcome ? `: ${outcome}` : ''}${/[.!?]$/.test(outcome) ? '' : '.'}`);
 }
 
 function execMove(ctx: Ctx, unit: UnitState, to: Vec2): void {
@@ -1604,11 +1617,17 @@ function execExplore(ctx: Ctx, leader: UnitState, to: Vec2): void {
   const pm = dijkstra(g, leader.pos.x, leader.pos.y);
   let path = pathFrom(pm, to.x, to.y) ?? [];
   let fired: TriggerDef[] = [];
+  let halted: TriggerDef | undefined;
   for (let i = 0; i < path.length; i++) {
     const trig = enterTriggersAt(ctx, path[i]);
-    if (trig.length) { path = path.slice(0, i + 1); fired = trig; break; }
+    if (!trig.length) continue;
+    // a danger the party already knows about is not walked into: stop on the tile before it
+    halted = trig.find((t) => t.halt && evalCondition(content, state, t.halt.when));
+    if (halted) path = path.slice(0, i); else { path = path.slice(0, i + 1); fired = trig; }
+    break;
   }
-  if (!path.length) return;
+  const warn = (): void => { if (halted?.halt) { emit(ctx, { type: 'narrate', text: halted.halt.text }); log(ctx, 'story', halted.halt.text); } };
+  if (!path.length) { warn(); return; }
   const origin = copy(leader.pos);
   const dest = path[path.length - 1];
   const followers = heroes(state).filter((h) => h.id !== leader.id && !h.downed);
@@ -1646,6 +1665,7 @@ function execExplore(ctx: Ctx, leader: UnitState, to: Vec2): void {
   place(leader, dest, path.length > 1 ? path[path.length - 2] : origin);
   emit(ctx, { type: 'partyMoved', moves });
   for (const t of fired) fireTrigger(ctx, t, leader.id);
+  warn();
 }
 
 function execInteract(ctx: Ctx, unit: UnitState, obj: ObjectDef, inter: InteractionDef): void {

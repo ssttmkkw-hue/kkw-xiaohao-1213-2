@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  canInteract, chooseAIAction, createGame, currentUnit, dispatch, evalCondition, findPath, interactTile, isTileRevealed,
+  canInteract, chooseAIAction, createGame, currentUnit, dispatch, evalCondition, findPath, interactTile, isTileRevealed, terrainAt,
   objectFootprint, objectInteractions, pathCost, autoPlayStep,
   type Action, type AutoPlayOptions, type BoardDef, type ContentDB, type GameEvent, type GameState, type Id, type RollResult,
   type UnitState, type Vec2, type ZoneState,
@@ -90,6 +90,13 @@ export class Game {
     this.stage = new Stage(canvas);
     this.stage.renderer.info.autoReset = false;
     this.rig = new CameraRig(this.stage, canvas);
+    // tall scenery the close camera must not sit inside (crypt walls are cut low and never hide the party)
+    this.rig.heightAt = (x, z) => {
+      const b = this.board; if (!b || !this.state) return 0;
+      const t = b.ctx.tileAt(x, z); if (!b.ctx.inBounds(t.x, t.y)) return 0;
+      const k = terrainAt(this.content, this.state, t.x, t.y).kind;
+      return k === 'tree' ? 4.6 : k === 'building' ? 4 : 0;
+    };
     this.worldui = new WorldUi(host, this.rig);
     this.fadeEl = document.createElement('div');
     this.fadeEl.style.cssText = 'position:absolute;inset:0;background:#070504;opacity:1;pointer-events:none;transition:opacity .6s ease;z-index:6';

@@ -32,6 +32,13 @@ export class CameraRig {
   private readonly raycaster = new THREE.Raycaster();
   private followObj: THREE.Object3D | null = null;
   bounds = { x: 12, z: 10 };
+  /**
+   * How high the scenery stands at a point on the board (0 where it is open). With it the close camera keeps out of
+   * trees and houses: when the wanted seat is buried it swings round, tilts up or moves in to the clearest one nearby.
+   */
+  heightAt: ((x: number, z: number) => number) | null = null;
+  private seat = { yaw: 0, pitch: 0, dist: 0, live: false };
+  private seatPick = { dyaw: 0, dpitch: 0 };
   onModeChanged: ((m: CameraModeName) => void) | null = null;
 
   constructor(readonly stage: Stage, readonly dom: HTMLElement) {
@@ -152,8 +159,10 @@ export class CameraRig {
     this.target.lerp(this.goal.target, a);
     let dy = this.goal.yaw - this.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
     this.yaw += dy * a; this.pitch += (this.goal.pitch - this.pitch) * a; this.dist += (this.goal.dist - this.dist) * a;
-    const cam = this.stage.camera, cp = Math.cos(this.pitch);
-    cam.position.set(this.target.x + Math.sin(this.yaw) * cp * this.dist, this.target.y + Math.sin(this.pitch) * this.dist, this.target.z + Math.cos(this.yaw) * cp * this.dist);
+    const cam = this.stage.camera;
+    const st = this.clearSeat(a);
+    const cp = Math.cos(st.pitch);
+    cam.position.set(this.target.x + Math.sin(st.yaw) * cp * st.dist, this.target.y + Math.sin(st.pitch) * st.dist, this.target.z + Math.cos(st.yaw) * cp * st.dist);
     if (this.shakeAmt > 0.002) {
       const s = this.shakeAmt * 0.12, t = this.shakeT * 41;
       cam.position.x += Math.sin(t) * s; cam.position.y += Math.sin(t * 1.3 + 1) * s; cam.position.z += Math.sin(t * 0.7 + 2) * s;
@@ -162,6 +171,48 @@ export class CameraRig {
     const m = MODES[this.mode];
     this.dofK += (m.dof - this.dofK) * a; this.apertureK += (m.aperture - this.apertureK) * a;
     const post = this.stage.post;
-    post.focus = this.dist; post.dofAmount = this.dofK; post.aperture = this.apertureK;
+    post.focus = st.dist; post.dofAmount = this.dofK; post.aperture = this.apertureK;
+  }
+
+  /** how far the line from the target out to a seat runs before scenery stands in it (never more than `dist`) */
+  private clearRun(yaw: number, pitch: number, dist: number): number {
+    const h = this.heightAt; if (!h) return dist;
+    const sx = Math.sin(yaw) * Math.cos(pitch), sz = Math.cos(yaw) * Math.cos(pitch), sy = Math.sin(pitch);
+    for (let t = 0.7; t <= dist; t += 0.3) {
+      if (h(this.target.x + sx * t, this.target.z + sz * t) > this.target.y + sy * t - 0.35) return t;
+    }
+    return dist;
+  }
+  /** the seat actually used this frame: the player's own, unless the close camera would sit inside scenery */
+  private clearSeat(a: number): { yaw: number; pitch: number; dist: number } {
+    const st = this.seat;
+    if (this.mode !== 'immersive' || !this.heightAt || this.shot) {
+      st.live = false; this.seatPick.dyaw = 0; this.seatPick.dpitch = 0;
+      st.yaw = this.yaw; st.pitch = this.pitch; st.dist = this.dist;
+      return st;
+    }
+    // score the player's seat and its neighbours; a small bias keeps the choice from flickering between equals
+    const want = this.dist, floor = Math.min(want, 4.2);
+    const score = (dy: number, dp: number): { run: number; s: number } => {
+      const p = Math.min(1.2, this.pitch + dp), run = this.clearRun(this.yaw + dy, p, want);
+      const keep = dy === this.seatPick.dyaw && dp === this.seatPick.dpitch ? 0.6 : 0;
+      return { run, s: Math.min(run, want) - Math.abs(dy) * 0.9 - dp * 1.6 + keep };
+    };
+    let best = { dy: 0, dp: 0, ...score(0, 0) };
+    if (best.run < want - 0.05) {
+      for (const dp of [0, 0.3, 0.6]) for (const dy of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
+        if (!dy && !dp) continue;
+        const c = score(dy, dp);
+        if (c.s > best.s) best = { dy, dp, ...c };
+      }
+    }
+    this.seatPick.dyaw = best.dy; this.seatPick.dpitch = best.dp;
+    const yaw = this.yaw + best.dy, pitch = Math.min(1.2, this.pitch + best.dp);
+    const dist = best.run >= want - 0.05 ? want : Math.max(Math.min(floor, want), best.run - 0.45);
+    if (!st.live) { st.yaw = yaw; st.pitch = pitch; st.dist = dist; st.live = true; return st; }
+    let d = yaw - st.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+    const k = Math.min(1, a * 0.9);
+    st.yaw += d * k; st.pitch += (pitch - st.pitch) * k; st.dist += (dist - st.dist) * k;
+    return st;
   }
 }

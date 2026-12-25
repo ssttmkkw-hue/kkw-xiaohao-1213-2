@@ -6,6 +6,11 @@ import type { AbilityButton, ChoiceView, DialogueView, HeroCard, HudModel, Inspe
 import { portraitOf } from './portrait';
 import type { Game } from './game';
 
+/** the objective list stays short: everything still to do, plus the two most recent things done */
+function shortObjectives<T extends { done: boolean }>(all: T[]): T[] {
+  const recent = new Set(all.filter((o) => o.done).slice(-2));
+  return all.filter((o) => !o.done || recent.has(o)).map((o) => ({ ...o }));
+}
 const STAT_NAME: Record<string, string> = { might: 'Might', magic: 'Magic', finesse: 'Finesse', spirit: 'Spirit', arcana: 'Arcana', none: '' };
 const PASSIVE_NOTES: Record<string, string> = {
   keenEyes: 'Keen Eyes — sees through light cover',
@@ -122,7 +127,7 @@ export function buildHud(g: Game): HudModel {
     mode: s.mode, boardName: board.name, chapter: s.chapter, chapterTitle: ch?.title ?? '', round: s.combat?.round ?? 0,
     busy: g.busy, playerTurn, controlMode: s.controlMode, playerHeroId: s.playerHeroId, party, turnOrder,
     selectedId: leader, inspect: g.inspectId ? inspectCard(g, g.inspectId) : null,
-    objectives: s.objectives.map((o) => ({ ...o })), inventory, log: s.log.slice(-80).filter((l) => (l.ev ?? 0) < g.shownSeq).map((l) => ({ seq: l.seq, kind: l.kind, text: l.text })),
+    objectives: shortObjectives(s.objectives), inventory, log: s.log.slice(-80).filter((l) => (l.ev ?? 0) < g.shownSeq).map((l) => ({ seq: l.seq, kind: l.kind, text: l.text })),
     hint, canEndTurn: s.mode === 'combat' && playerTurn, preview: g.busy ? null : g.input.preview, interaction, dialogue, choice, dice: g.diceView,
     cameraMode: g.rig.mode, rollHistory: g.rollHistory,
   };

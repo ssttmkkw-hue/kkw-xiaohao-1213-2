@@ -15,7 +15,7 @@ run, it says so. The environment matters for reading the numbers:
 
 ## 1. Automated rules tests — pass
 
-`npm test` (vitest): **9 files, 158 tests, all passing** (≈30 s).
+`npm test` (vitest): **10 files, 161 tests, all passing** (≈30 s).
 
 | Suite | What it covers |
 | --- | --- |
@@ -25,10 +25,11 @@ run, it says so. The environment matters for reading the numbers:
 | `content` | every id referenced by content exists; every scripted effect and condition passes the engine validator; flags that are read are written somewhere; object states that are tested can occur; triggers and encounters point at legal tiles; boards are linked |
 | `save` | round-trip of the state; rejects other versions and garbage; same seed + same actions ⇒ identical events; ids and sequence numbers only grow |
 | `dice` (in `src/render/dice`) | polyhedra, numbering, symmetry groups, honest results (§2) |
+| `trap` | the dart trap springs on a party that never noticed it; a party that has spotted it stops short, is told why, and can pass once it is disarmed; the shrine's *examine* option is withdrawn once the Lantern is recovered |
 | `adventure` | a scripted player completes the whole adventure on 24 seeds without one rejected action; both endings; companion mode with each hero as the player character; the spirit decision changes the ambush; win-rate bands for the three fights |
 
-Type-check (`tsc --noEmit`, strict): **clean**. Production build (`npm run build`): **succeeds** — 1.59 MB of
-JavaScript (484 kB gzip), 108 kB CSS, fonts; `dist/` is 2.9 MB in total. The built
+Type-check (`tsc --noEmit`, strict): **clean**. Production build (`npm run build`): **succeeds** — 1.60 MB of
+JavaScript (486 kB gzip), 108 kB CSS, fonts; `dist/` is 2.9 MB in total. The built
 bundle, served by `vite preview`, was started headlessly: title → *New Adventure* → *Begin* reaches the opening
 conversation with no page errors.
 
@@ -56,6 +57,24 @@ the presenter (movement, dice in the tray, effects, camera, board transitions, r
 Two real defects were found and fixed by this run before it passed (see §6).
 
 ### 3.2 Real interface (`index.html`) — see §4 and §5
+
+### 3.3 Two complete plays of the real interface, start to ending (after V0.1.0)
+
+Both were driven through the page with real mouse and keyboard events (a script decides where to click; nothing is
+read by a person, nothing was heard), under the software renderer at roughly one frame per second.
+
+| | Play 1 | Play 2 |
+| --- | --- | --- |
+| Build | the published V0.1.0 build (`6b4ff87`) | local build of this revision |
+| Control mode | Full Party Control | Hero + AI Companions (lead: Ilyra; took over Ser Garrick for the last fight with *Play as…*) |
+| Route | every village visit, shrine check passed, honey cake for the spirit, statue secret, reliquary, tablet | straight north, **ambushed**, searched the glade, no reliquary |
+| Sentinel | three pylons darkened in rounds 1–3 → **calmed** | one pylon darkened, then fought down in **8 rounds** → **destroyed** |
+| Summary | 67 dice, 31 turns, checks 11/12, 1 hero downed, secrets 8/9 | 94 dice, 50 turns, checks 4/7, 8 heroes downed (all revived by the companion cleric), secrets 1/9 |
+
+One step of play 1 was **not** a click: the opened Door Under the Hill could not be entered with the mouse (first row
+of §6 below), so the party was moved onto the exit tile through the debug handle. In play 2, on the fixed build, the
+same door was entered with an ordinary click. The trap fix was checked separately with real clicks after jumping to
+the crypt through the debug handle.
 
 ## 4. Interface flows exercised with real input events
 
@@ -160,6 +179,13 @@ calls, triangles, preset and render size. `?quality=performance|balanced|high|ul
 | Peaceful-ending run | The calmed Sentinel faded away although the story says it kneels and stays | every enemy figure was removed when a fight ended | after the peaceful resolution the figure kneels before the dais and remains as a statue (rebuilt when a save is loaded) |
 | Review | `E` both ended the turn and rotated the camera | two layers listened to the same key | camera rotation moved to `Z` / `X`; keys documented in *How to Play* |
 | Review | Portraits were washed out to white | portrait renderer read an 8-bit target before tone mapping | portraits rendered to a float target and tone-mapped |
+| Full play (3.3) | **Progress blocker:** after the Door Under the Hill opened, clicking it said "nothing to do here right now" and its two tiles could not be clicked as floor, so a mouse player could not leave the forest | an object with nothing left to offer still claimed every click on its footprint | such an object is ignored by picking when the party can step onto its tiles |
+| Full play (3.3) | Immersive view inside the forest showed only leaves | the close camera sat inside tree canopies | in the Immersive view the camera now picks a nearby angle with a clear line to the party (and moves closer if none is clear) |
+| Full play (3.3) | A party that had just been warned of the dart trap walked onto it on the next click | exploring only stopped *on* trigger tiles | a trap the party has spotted stops the walk one tile short and says why; it can be disarmed or, once sprung, passed |
+| Full play (3.3) | Nine finished objectives covered the top-left corner by chapter three | every objective was listed for ever | open objectives plus the two most recently completed |
+| Full play (3.3) | "Prepare in the village" was only ticked on leaving the village | completion was tied to the departure | ticked as soon as inn, market and forge have all been visited |
+| Full play (3.3) | Chronicle: "— down!." ; a tonic's healing was not stated; "11 vs 16 — hits" for a spell that cannot miss a Marked foe | log wording | punctuation fixed; item lines state the amount; such hits read "(cannot miss)" |
+| Full play (3.3) | "Examine the empty shrine" was still offered while carrying the Lantern home | missing condition | not offered once the Lantern is recovered |
 
 ## 7. Known issues
 
@@ -173,6 +199,15 @@ Seen during the runs above and not fixed in V0.1:
   objectives list can run into the party frames.
 * **Scenery in front of figures.** In the Tabletop view the forest canopy can hide a figure standing behind a
   tree; the camera can be turned (`Z` / `X`) or switched to Tactical, but there is no automatic cut-away.
+* **The Sentinel hits very hard.** Granite Slam did 16–22 per hit in both plays (heroes have 18–30 hp); in play 2
+  heroes went down eight times and only the companion cleric's revives kept the fight going. The pylon route, in
+  contrast, ended the fight in three rounds. Not rebalanced.
+* **Every attack goes through the dice tray.** In an eight-round fight that is a lot of throws; *Quick dice* in the
+  settings shortens them, but there is no "resolve this turn instantly".
+* **Small inconsistencies in the text:** the spirit's reward speaks of a hollow "you would have sworn was not there"
+  even if the statue already revealed it; after the ambush "the last goblin drops its shiv" although none is left.
+* **Input during animations.** Ability keys pressed while the previous action is still playing are ignored rather
+  than queued (very noticeable at one frame per second; not judged on real hardware).
 * **One turn in the hand-played battle** did not accept a click-move for the ranger (three tiles from a goblin); it
   was not reproduced or diagnosed. The turn could be ended normally.
 * **Loading.** Each board is generated from code when it is first opened (0.7–1.2 s of CPU time measured here,

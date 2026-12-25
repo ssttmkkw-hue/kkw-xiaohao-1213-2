@@ -65,6 +65,7 @@ export const SCENARIO: ScenarioDef = {
       id: 'dart_trap', once: true,
       when: { type: 'enterTiles', board: 'crypt', rects: [{ x: 3, y: 8, w: 1, h: 3 }] },
       condition: { any: [{ object: 'c_trap', state: 'hidden' }, { object: 'c_trap', state: 'revealed' }] },
+      halt: { when: { object: 'c_trap', state: 'revealed' }, text: 'The pressure plate Fenn spotted spans the hall from wall to wall. Disarm it before anyone steps further.' },
       effects: [
         { type: 'setObject', object: 'c_trap', state: 'sprung' },
         { type: 'damage', who: 'actor', amount: 5, damageType: 'pierce' },

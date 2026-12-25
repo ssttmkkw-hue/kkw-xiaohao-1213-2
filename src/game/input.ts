@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
-  abilityTargets, cheb, currentUnit, findPath, isTileRevealed, objectFootprint, previewAbility, reachableTiles, terrainAt, unitAt,
-  type Id, type ReachableTile, type Vec2,
+  abilityTargets, cheb, currentUnit, findPath, isTileRevealed, objectFootprint, objectInteractions, previewAbility, reachableTiles, terrainAt, unitAt, validateAction,
+  type Id, type ObjectDef, type ReachableTile, type Vec2,
 } from '../engine';
 import type { TargetPreview } from '../ui/api';
 import type { Game } from './game';
@@ -55,12 +55,20 @@ export class Input {
       if (d < Math.max(0.3, (m.spec.baseRadius ?? 0.34) * m.spec.scale) && t < bestT) { bestT = t; out.unitId = id; best = d; }
     }
     void best;
+    // An object that offers nothing right now and whose tiles can simply be walked onto (a door that has been
+    // opened) is scenery: the click belongs to the floor under it, or the way through could never be taken.
+    const actor = g.leaderId(), inertCache = new Map<Id, boolean>();
+    const inert = (d: ObjectDef): boolean => {
+      let v = inertCache.get(d.id);
+      if (v === undefined) { v = objectInteractions(g.content, g.state, d.id, actor).length === 0 && objectFootprint(d).some((t) => this.canStepOnto(t, actor)); inertCache.set(d.id, v); }
+      return v;
+    };
     // board objects: anchors and standing figures. When a figure and an object are both under the pointer,
     // the one nearer to the camera wins (a pylon in front of the boss must stay clickable).
     {
       let bo = Infinity;
       for (const d of g.boardDef().objects) {
-        const o = g.board.objects.get(d.id); if (!o || !o.group.visible || !d.interactions?.length) continue;
+        const o = g.board.objects.get(d.id); if (!o || !o.group.visible || !d.interactions?.length || inert(d)) continue;
         const foot = objectFootprint(d);
         if (!foot.some((t) => isTileRevealed(g.content, g.state, t.x, t.y))) continue;
         a.copy(o.anchor); a.y = Math.min(a.y, g.tilePos(d.pos).y); b.copy(o.anchor); b.y += o.mini ? 0.5 : 0.25;
@@ -79,11 +87,19 @@ export class Input {
         out.tile = t;
         if (!out.unitId && !out.objectId) {
           const u = unitAt(g.state, t.x, t.y); if (u && g.minis.get(u.id)?.group.visible && !(u.downed && u.team !== 'heroes')) out.unitId = u.id;
-          else { const od = g.boardDef().objects.find((d) => d.interactions?.length && g.board!.objects.get(d.id)?.group.visible && objectFootprint(d).some((f) => f.x === t.x && f.y === t.y)); if (od && isTileRevealed(g.content, g.state, t.x, t.y)) out.objectId = od.id; }
+          else { const od = g.boardDef().objects.find((d) => d.interactions?.length && g.board!.objects.get(d.id)?.group.visible && objectFootprint(d).some((f) => f.x === t.x && f.y === t.y) && !inert(d)); if (od && isTileRevealed(g.content, g.state, t.x, t.y)) out.objectId = od.id; }
         }
       }
     }
     return out;
+  }
+
+  /** could the hero walk onto this tile right now (exploring: any reachable floor; in battle: within this turn's movement) */
+  private canStepOnto(t: Vec2, actor: Id): boolean {
+    const g = this.g, s = g.state;
+    if (!s.units[actor]) return false;
+    if (s.combat) return this.reachFor(actor).set.has(key(t));
+    return s.mode === 'explore' && validateAction(g.content, s, { type: 'explore', unitId: actor, to: t }) === null;
   }
 
   // ───────────────────────── pointer ─────────────────────────

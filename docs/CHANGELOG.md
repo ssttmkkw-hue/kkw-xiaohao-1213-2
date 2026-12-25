@@ -1,5 +1,20 @@
 # Changelog
 
+## After V0.1.0 — fixes from two complete plays
+
+Found by playing the published build from the title screen to the summary in both control modes
+([`TEST_REPORT.md`](TEST_REPORT.md) §3.3). **Verified** in the running build with real clicks unless noted.
+
+* **Fixed a progress blocker:** the opened Door Under the Hill could not be walked through with the mouse.
+* A trap the party has spotted is no longer walked into; the party stops short and is told to disarm it
+  (also covered by two new rules tests).
+* Immersive view avoids tree canopies and buildings between camera and party (**rendered** in the glade).
+* Objectives list shows open objectives and the two most recent completed ones.
+* The optional "prepare in the village" objective completes when the inn, market and forge have been visited.
+* Chronicle wording: no "— down!."; item use states its effect; guaranteed hits read "(cannot miss)"
+  (the last one by rules test only).
+* "Examine the empty shrine" is not offered once the Lantern has been recovered (by rules test only).
+
 ## V0.1.0 — "The Mystery of the Forgotten Lantern"
 
 First version. Everything below is new. Status words used here:
