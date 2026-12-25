@@ -26,8 +26,57 @@ export function mulberry32(seed: number): Rng {
   };
 }
 
+/** Total samples of pre-rendered struck sounds kept in memory (≈ 12 MB of float data). */
+const STRUCK_BUDGET = 3_000_000;
+
+function hashStr(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** Snap a duration to a geometric grid (×1.25 steps from `base`) so cached renders can be shared. */
+function quantStep(d: number, base: number): number {
+  return base * Math.pow(1.25, Math.round(Math.log(Math.max(d, base) / base) / Math.log(1.25)));
+}
+
+/** Linear attack `a`, then a -60 dB exponential over `d`, then a 12 ms run-out to exact zero. */
+function expEnv(t: number, a: number, d: number): number {
+  if (t < a) return t / a;
+  const u = t - a;
+  if (u < d) return Math.pow(10, (-3 * u) / d);
+  const v = u - d;
+  return v < 0.012 ? 0.001 * (1 - v / 0.012) : 0;
+}
+
+function addDamped(y: Float32Array, sr: number, f: number, amp: number, a: number, d: number): void {
+  const n = Math.min(y.length, Math.floor(sr * (a + d + 0.012)));
+  const w = (2 * Math.PI * f) / sr;
+  for (let i = 0; i < n; i++) y[i] += amp * Math.sin(w * i) * expEnv(i / sr, a, d);
+}
+
 export const hz = (midi: number): number => 440 * Math.pow(2, (midi - 69) / 12);
 export const clamp = (x: number, a: number, b: number): number => (x < a ? a : x > b ? b : x);
+
+/** A running sub-mix: its output gain, when it falls silent, and every source feeding it. */
+export interface Spawned {
+  out: GainNode;
+  end: number;
+  srcs: AudioScheduledSourceNode[];
+}
+
+/** Fade a sub-mix out quickly and stop its sources, so a cut voice stops costing CPU. */
+export function cutVoice(v: Spawned, now: number): void {
+  try {
+    v.out.gain.setTargetAtTime(0, now, 0.012);
+  } catch { /* */ }
+  for (const s of v.srcs) {
+    try { s.stop(now + 0.07); } catch { /* already stopped */ }
+  }
+}
 
 /** Where a group of voices goes: a dry node and a reverb-send node. */
 export interface Dest {
@@ -130,6 +179,8 @@ export class Kit {
   rand: Rng;
   private noiseBufs: Partial<Record<NoiseColor, AudioBuffer>> = {};
   private plucks = new Map<string, { buf: AudioBuffer; f0: number }>();
+  private struckCache = new Map<string, AudioBuffer>();
+  private struckSamples = 0;
   private reapList: Array<{ nodes: AudioNode[]; end: number }> = [];
 
   constructor(ctx: BaseAudioContext, rand: Rng = Math.random) {
@@ -178,13 +229,20 @@ export class Kit {
     let mean = 0;
     for (let i = 0; i < m; i++) mean += tmp[i];
     mean /= m;
+    // every colour is normalised to the same RMS (0.3) so recipe gains mean the same thing for each
+    let ms = 0;
+    for (let i = 0; i < m; i++) {
+      tmp[i] -= mean;
+      ms += tmp[i] * tmp[i];
+    }
+    const norm = 0.3 / Math.sqrt(ms / m + 1e-12);
     const buf = this.ctx.createBuffer(1, n, this.sr);
     const d = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = tmp[i] - mean;
+    for (let i = 0; i < n; i++) d[i] = clamp(tmp[i] * norm, -1, 1);
     // seamless loop: the head is cross-faded with the material that naturally follows the tail
     for (let i = 0; i < xf; i++) {
       const u = i / xf;
-      d[i] = (tmp[i] - mean) * Math.sqrt(u) + (tmp[n + i] - mean) * Math.sqrt(1 - u);
+      d[i] = clamp((tmp[i] * Math.sqrt(u) + tmp[n + i] * Math.sqrt(1 - u)) * norm, -1, 1);
     }
     this.noiseBufs[color] = buf;
     return buf;
@@ -272,6 +330,91 @@ export class Kit {
     return out;
   }
 
+  /** LRU cache (bounded by total samples) for pre-rendered struck sounds. */
+  private struck(key: string, make: () => Float32Array): AudioBuffer {
+    const hit = this.struckCache.get(key);
+    if (hit) {
+      this.struckCache.delete(key);
+      this.struckCache.set(key, hit);
+      return hit;
+    }
+    const data = make();
+    const buf = this.ctx.createBuffer(1, data.length, this.sr);
+    buf.getChannelData(0).set(data);
+    this.struckCache.set(key, buf);
+    this.struckSamples += data.length;
+    while (this.struckSamples > STRUCK_BUDGET && this.struckCache.size > 1) {
+      const first = this.struckCache.entries().next();
+      if (first.done) break;
+      this.struckSamples -= first.value[1].length;
+      this.struckCache.delete(first.value[0]);
+    }
+    return buf;
+  }
+
+  /**
+   * A struck object (a few damped modes + a contact click), rendered once per
+   * (material, quarter-octave, decay step, brightness step, variant) and re-pitched on playback.
+   * One buffer source instead of a dozen oscillators: debris and rattles stay cheap.
+   */
+  knockBuf(m: Material, f: number, d: number, bright: number): { buf: AudioBuffer; rate: number } {
+    const M = MATERIALS[m];
+    const fb = Math.pow(2, Math.round(Math.log2(clamp(f, 30, 12000)) * 4) / 4);
+    const dq = quantStep(d, 0.012);
+    const brq = Math.round(clamp(bright, 0.25, 1.5) * 4) / 4;
+    const variant = Math.floor(this.rand() * 3) % 3;
+    const key = `k|${m}|${fb.toFixed(1)}|${dq.toFixed(4)}|${brq}|${variant}`;
+    const sr = this.sr;
+    const buf = this.struck(key, () => {
+      const rnd = mulberry32(hashStr(key));
+      const c = M.click;
+      const len = Math.floor(sr * (Math.max(dq, c.d) + 0.03));
+      const y = new Float32Array(len);
+      for (let i = 0; i < M.ratios.length; i++) {
+        const fi = fb * M.ratios[i] * (0.985 + 0.03 * rnd());
+        if (fi > 14000) continue;
+        const amp = M.gains[i] * (i === 0 ? 1 : Math.pow(brq, i * 0.8));
+        addDamped(y, sr, fi, amp, 0.001, Math.max(0.012, dq * M.decs[i]));
+      }
+      // contact click: a short burst of filtered noise
+      const cf = clamp(c.f * brq, 60, 16000);
+      const w0 = (2 * Math.PI * cf) / sr, al = Math.sin(w0) / (2 * c.q), cs = Math.cos(w0), a0 = 1 + al;
+      const b0 = c.lp ? (1 - cs) / 2 / a0 : al / a0, b1 = c.lp ? (1 - cs) / a0 : 0, b2 = c.lp ? (1 - cs) / 2 / a0 : -al / a0;
+      const a1 = (-2 * cs) / a0, a2 = (1 - al) / a0;
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      const cn = Math.min(len, Math.floor(sr * (c.d + 0.02)));
+      const cg = c.g * brq * 0.3; // noise buffers sit at 0.3 RMS
+      for (let i = 0; i < cn; i++) {
+        const x = (rnd() * 2 - 1) * 1.732;
+        const v = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = x; y2 = y1; y1 = v;
+        y[i] += v * cg * expEnv(i / sr, 0.0006, c.d);
+      }
+      return y;
+    });
+    return { buf, rate: f / fb };
+  }
+
+  /** Additive bell / chime / glass / bowl, pre-rendered per (kind, quarter-octave, decay step). */
+  bellBuf(kind: BellKind, f: number, d: number): { buf: AudioBuffer; rate: number } {
+    const parts = BELLS[kind];
+    const fb = Math.pow(2, Math.round(Math.log2(clamp(f, 30, 12000)) * 4) / 4);
+    const dq = quantStep(d, 0.03);
+    const key = `b|${kind}|${fb.toFixed(1)}|${dq.toFixed(3)}`;
+    const sr = this.sr;
+    const buf = this.struck(key, () => {
+      let longest = 0;
+      for (const p of parts) longest = Math.max(longest, p[2]);
+      const y = new Float32Array(Math.floor(sr * (Math.min(4, dq * longest) + 0.03)));
+      for (const [ratio, gain, dec] of parts) {
+        if (fb * ratio > 13500) continue;
+        addDamped(y, sr, fb * ratio, gain, 0.002, Math.max(0.03, dq * dec));
+      }
+      return y;
+    });
+    return { buf, rate: f / fb };
+  }
+
   /** Generated stereo impulse response: sparse early reflections + a darkening diffuse tail. */
   reverbIR(kind: 'open' | 'crypt'): AudioBuffer {
     const sr = this.sr;
@@ -314,7 +457,7 @@ export class Kit {
     t: number,
     o: { gain: number; pan?: number; wet?: number; s?: number; pitch?: number; via?: AudioNode },
     fn: (v: V) => void,
-  ): { out: GainNode; end: number } {
+  ): Spawned {
     const ctx = this.ctx;
     const out = ctx.createGain();
     out.gain.value = o.gain;
@@ -344,7 +487,7 @@ export class Kit {
     fn(v);
     const end = Math.max(v.end, t) + 0.08;
     this.reapList.push({ nodes, end });
-    return { out, end };
+    return { out, end, srcs: v.srcs };
   }
 
   /** Register arbitrary nodes for disconnection at `end`. */
@@ -385,6 +528,9 @@ export class Kit {
  */
 export class V {
   end: number;
+  /** every source this voice has started (so the voice can be cut); null = not tracked (long-lived strips) */
+  srcs: AudioScheduledSourceNode[];
+  private track: boolean;
 
   constructor(
     readonly k: Kit,
@@ -393,8 +539,15 @@ export class V {
     /** strength 0..1 */
     readonly s: number = 0.8,
     readonly pitch: number = 1,
+    track = true,
   ) {
     this.end = t0;
+    this.srcs = [];
+    this.track = track;
+  }
+
+  private own(src: AudioScheduledSourceNode): void {
+    if (this.track) this.srcs.push(src);
   }
 
   r(a = 0, b = 1): number {
@@ -442,6 +595,7 @@ export class V {
     lg.connect(g.gain);
     lfo.start(t);
     lfo.stop(end);
+    this.own(lfo);
     input.connect(g);
     return g;
   }
@@ -467,6 +621,7 @@ export class V {
       lg.connect(osc.detune);
       lfo.start(t);
       lfo.stop(end);
+      this.own(lfo);
     }
     let node: AudioNode = osc;
     if (o.lp) {
@@ -484,6 +639,7 @@ export class V {
     this.route(node, o.pan);
     osc.start(t);
     osc.stop(end);
+    this.own(osc);
     this.mark(end);
   }
 
@@ -520,6 +676,7 @@ export class V {
     this.route(node, o.pan);
     this.k.startNoise(src, t);
     src.stop(end);
+    this.own(src);
     this.mark(end);
   }
 
@@ -547,22 +704,32 @@ export class V {
     this.route(g, o.pan);
     src.start(t);
     src.stop(end);
+    this.own(src);
     this.mark(end);
   }
 
-  /** Additive bell / chime / glass. `d` is the -60 dB time of the fundamental. */
+  /** Additive bell / chime / glass (pre-rendered). `d` is the -60 dB time of the fundamental. */
   bell(dt: number, o: { f: number; g: number; d: number; k?: BellKind; pan?: number }): void {
-    const parts = BELLS[o.k ?? 'bell'];
-    const fp = o.f * this.pitch;
-    const sub = this.k.ctx.createGain();
-    sub.gain.value = 1;
-    this.route(sub, o.pan);
-    const child = new V(this.k, sub, this.t0, this.s, this.pitch);
-    for (const [ratio, gain, dec] of parts) {
-      if (fp * ratio > 13500) continue;
-      child.tone(dt, { f: o.f * ratio, g: o.g * gain, a: 0.002, d: Math.max(0.03, o.d * dec) });
-    }
-    this.mark(child.end);
+    const f = clamp(o.f * this.pitch, 30, 12000);
+    const { buf, rate } = this.k.bellBuf(o.k ?? 'bell', f, o.d);
+    this.playBuf(dt, buf, rate, o.g, o.pan);
+  }
+
+  private playBuf(dt: number, buf: AudioBuffer, rate: number, gain: number, pan?: number): void {
+    const ctx = this.k.ctx;
+    const t = this.t0 + Math.max(0, dt);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g);
+    this.route(g, pan);
+    const end = t + buf.duration / rate + 0.01;
+    src.start(t);
+    src.stop(end);
+    this.own(src);
+    this.mark(end);
   }
 
   /** Two-operator FM bell — a cheaper bell for music lines. */
@@ -588,28 +755,16 @@ export class V {
     mod.start(t);
     car.stop(end);
     mod.stop(end);
+    this.own(car);
+    this.own(mod);
     this.mark(end);
   }
 
-  /** A struck object: a few damped modes plus a contact click, coloured by material. */
+  /** A struck object: a few damped modes plus a contact click, coloured by material (pre-rendered). */
   knock(dt: number, o: { m: Material; f: number; g: number; d?: number; bright?: number; pan?: number }): void {
-    const M = MATERIALS[o.m];
-    const d = o.d ?? M.d;
-    const br = o.bright ?? 1;
-    const sub = this.k.ctx.createGain();
-    sub.gain.value = 1;
-    this.route(sub, o.pan);
-    const child = new V(this.k, sub, this.t0, this.s, this.pitch);
-    for (let i = 0; i < M.ratios.length; i++) {
-      const f = o.f * M.ratios[i] * this.r(0.985, 1.015);
-      if (f * this.pitch > 14000) continue;
-      // brighter strikes excite the upper modes more
-      const up = i === 0 ? 1 : Math.pow(br, i * 0.8);
-      child.tone(dt, { f, g: o.g * M.gains[i] * up, a: 0.001, d: Math.max(0.012, d * M.decs[i]) });
-    }
-    const c = M.click;
-    child.nz(dt, { g: o.g * c.g * br, a: 0.0006, d: c.d, ft: c.lp ? 'lowpass' : 'bandpass', f: c.f * br, q: c.q });
-    this.mark(child.end);
+    const f = clamp(o.f * this.pitch, 30, 12000);
+    const { buf, rate } = this.k.knockBuf(o.m, f, o.d ?? MATERIALS[o.m].d, o.bright ?? 1);
+    this.playBuf(dt, buf, rate, o.g, o.pan);
   }
 
   /** Formant "voice": a buzzy source through parallel band-passes (creatures, choir, stylised speech). */
@@ -635,6 +790,7 @@ export class V {
       lg.connect(osc.detune);
       lfo.start(t);
       lfo.stop(end);
+      this.own(lfo);
     };
     if (o.jit) addLfo(o.jit * this.r(0.9, 1.1), o.jitDepth ?? 40, 'triangle');
     if (o.vib) addLfo(o.vibRate ?? 5.5, o.vib, 'sine');
@@ -657,6 +813,7 @@ export class V {
     this.route(g, o.pan);
     osc.start(t);
     osc.stop(end);
+    this.own(osc);
     this.mark(end);
   }
 
@@ -680,6 +837,8 @@ export class V {
     lg.connect(osc.detune);
     lfo.start(t);
     lfo.stop(end);
+    this.own(lfo);
+    this.own(osc);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(Math.max(1e-5, o.g), t + Math.min(0.05, o.d * 0.2));
@@ -709,9 +868,9 @@ export class V {
     const p = this.r(0.97, 1.03);
     switch (o.k) {
       case 'dum':
-        this.tone(dt, { f: 118 * p, f2: 62 * p, ft: 0.09, g: g * 0.9, a: 0.002, d: 0.3, pan: o.pan });
-        this.tone(dt, { f: 236 * p, f2: 150 * p, ft: 0.05, g: g * 0.18, a: 0.001, d: 0.09, pan: o.pan });
-        this.nz(dt, { c: 'p', g: g * 0.35, a: 0.001, d: 0.045, ft: 'lowpass', f: 1100, pan: o.pan });
+        this.tone(dt, { f: 130 * p, f2: 74 * p, ft: 0.09, g: g * 0.85, a: 0.002, d: 0.3, pan: o.pan });
+        this.tone(dt, { f: 262 * p, f2: 170 * p, ft: 0.06, g: g * 0.28, a: 0.001, d: 0.12, pan: o.pan });
+        this.nz(dt, { c: 'p', g: g * 0.45, a: 0.001, d: 0.05, ft: 'lowpass', f: 1400, pan: o.pan });
         break;
       case 'tek':
         this.nz(dt, { g: g * 0.5, a: 0.0008, d: 0.05, f: 2300 * p, q: 1.3, pan: o.pan });
@@ -722,9 +881,9 @@ export class V {
         this.tone(dt, { f: 320 * p, g: g * 0.15, a: 0.001, d: 0.04, pan: o.pan });
         break;
       case 'low':
-        this.tone(dt, { f: 82 * p, f2: 40 * p, ft: 0.16, g, a: 0.003, d: 0.6, pan: o.pan });
-        this.tone(dt, { f: 150 * p, f2: 70 * p, ft: 0.08, g: g * 0.3, a: 0.002, d: 0.2, pan: o.pan });
-        this.nz(dt, { c: 'b', g: g * 0.7, a: 0.002, d: 0.09, ft: 'lowpass', f: 600, pan: o.pan });
+        this.tone(dt, { f: 94 * p, f2: 48 * p, ft: 0.16, g: g * 0.9, a: 0.003, d: 0.55, pan: o.pan });
+        this.tone(dt, { f: 190 * p, f2: 108 * p, ft: 0.08, g: g * 0.32, a: 0.002, d: 0.2, pan: o.pan });
+        this.nz(dt, { c: 'p', g: g * 0.5, a: 0.002, d: 0.08, ft: 'lowpass', f: 900, pan: o.pan });
         break;
       case 'rim':
         this.knock(dt, { m: 'wood', f: 880 * p, g: g * 0.5, d: 0.03, pan: o.pan });

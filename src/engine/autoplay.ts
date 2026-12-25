@@ -5,10 +5,10 @@
  * It knows the authored scenario (object + interaction ids below) but only ever proposes actions the engine accepts:
  * every interaction is looked up through the public queries first.
  */
-import type { Action, CheckStat, ContentDB, GameState, Id, InteractionDef, Vec2 } from './types';
+import type { Action, CheckStat, ContentDB, GameState, Id, InteractionDef, UnitState, Vec2 } from './types';
 import { evalCondition, itemQty, objectState } from './conditions';
 import { chooseAIAction } from './ai';
-import { cheb, dijkstra, idx, inBounds, INF, makeGrid, objectFootprint } from './grid';
+import { cheb, dijkstra, idx, inBounds, INF, makeGrid, objectFootprint, pathFrom, type Grid } from './grid';
 import { adjacentToObject, availableInteractions, checkModifierOf, currentBoardObject, standingHeroes } from './rules';
 
 export interface AutoPlayOptions {
@@ -46,7 +46,7 @@ const SCRIPT: Record<Id, Step[]> = {
     { do: 'interact', object: 'f_campfire', interaction: 'search', optional: true },
     { do: 'interact', object: 'f_statue', interaction: 'study', optional: true, lore: true },
     { do: 'trigger', trigger: 'glade_reveal', optional: true },
-    { do: 'interact', object: 'f_spirit', interaction: 'approach', optional: true },
+    { do: 'interact', object: 'f_spirit', interaction: 'approach', optional: true, when: (s) => !flag(s, 'spirit') },
     { do: 'interact', object: 'f_chest', interaction: 'open', optional: true },
     { do: 'interact', object: 'f_statue', interaction: 'restore', optional: true, when: (s) => !s.boards.forest.revealed.includes('hollow') && !hurt(s, 0.6) },
     { do: 'trigger', trigger: 'ambush' },
@@ -121,9 +121,12 @@ function exploreStep(content: ContentDB, state: GameState, opts: AutoPlayOptions
     const camp = currentBoardObject(content, state, 'f_campfire');
     const canRest = !!camp && fired(state, 'ambush') && availableInteractions(content, state, g, camp).some((i) => i.id === 'rest');
     if (!canRest) {
-      for (const h of party) {
-        const ratio = h.hp / h.stats.maxHp;
-        const item = ratio < 0.5 && itemQty(state, 'healing_potion') > 0 ? 'healing_potion' : ratio < 0.35 && itemQty(state, 'moonwater') > 0 ? 'moonwater' : undefined;
+      // most wounded first; a tonic mends ~8, moonwater ~16 — do not waste them on scratches
+      for (const h of [...party].sort((a, b) => a.hp / a.stats.maxHp - b.hp / b.stats.maxHp)) {
+        const missing = h.stats.maxHp - h.hp;
+        const item = missing >= 14 && itemQty(state, 'moonwater') > 0 && itemQty(state, 'healing_potion') === 0 ? 'moonwater'
+          : missing >= 8 && itemQty(state, 'healing_potion') > 0 ? 'healing_potion'
+          : missing >= 14 && itemQty(state, 'moonwater') > 0 ? 'moonwater' : undefined;
         if (item) return { type: 'useItem', unitId: h.id, itemId: item, targetId: h.id };
       }
     }
@@ -145,6 +148,54 @@ function exploreStep(content: ContentDB, state: GameState, opts: AutoPlayOptions
   return null;
 }
 
+/** Tiles of armed enterTiles triggers other than `allow` — the bot walks around what it is not ready to set off. */
+function armedTiles(content: ContentDB, state: GameState, g: Grid, allow?: Id): Uint8Array {
+  const mask = new Uint8Array(g.w * g.h);
+  for (const t of content.scenario.triggers) {
+    if (t.id === allow || t.when.type !== 'enterTiles' || t.when.board !== state.boardId) continue;
+    if (t.once && state.firedTriggers.includes(t.id)) continue;
+    if (!evalCondition(content, state, t.condition)) continue;
+    for (const r of t.when.rects) {
+      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (inBounds(g, x, y)) mask[idx(g, x, y)] = 1;
+    }
+  }
+  return mask;
+}
+
+/**
+ * An explore action that brings `leader` towards the nearest of `goals` (tile indices) without crossing other armed
+ * triggers when a clean route exists. The engine walks the shortest path to whatever tile is clicked, so a detour is
+ * taken as a series of shorter hops.
+ */
+function exploreToward(content: ContentDB, state: GameState, g: Grid, leader: UnitState, goals: number[], allow?: Id): Action | null {
+  const here = idx(g, leader.pos.x, leader.pos.y);
+  const mask = armedTiles(content, state, g, allow);
+  const pm = dijkstra(g, leader.pos.x, leader.pos.y);
+  const nearest = (map: { dist: Int32Array }): number => {
+    let tile = -1;
+    for (const i of goals) {
+      if (i === here || map.dist[i] >= INF) continue;
+      if (tile < 0 || map.dist[i] < map.dist[tile] || (map.dist[i] === map.dist[tile] && i < tile)) tile = i;
+    }
+    return tile;
+  };
+  const at = (i: number): Vec2 => ({ x: i % g.w, y: Math.floor(i / g.w) });
+  const clean = makeGrid(content, state);
+  for (let i = 0; i < mask.length; i++) if (mask[i] && i !== here) clean.walk[i] = 0;
+  const pmClean = dijkstra(clean, leader.pos.x, leader.pos.y);
+  const goal = nearest(pmClean);
+  if (goal < 0) {
+    const any = nearest(pm);
+    return any < 0 ? null : { type: 'explore', unitId: leader.id, to: at(any) };
+  }
+  const route = pathFrom(pmClean, goal % g.w, Math.floor(goal / g.w)) ?? [];
+  for (let k = route.length - 1; k >= 0; k--) {
+    const direct = pathFrom(pm, route[k].x, route[k].y);
+    if (direct && direct.every((p) => !mask[idx(g, p.x, p.y)])) return { type: 'explore', unitId: leader.id, to: route[k] };
+  }
+  return { type: 'explore', unitId: leader.id, to: at(goal) };
+}
+
 /** Walk to the object and use the interaction with whoever is best at its check. Null when it is not available. */
 function interactStep(content: ContentDB, state: GameState, objectId: Id, interactionId: Id): Action | null {
   const obj = currentBoardObject(content, state, objectId);
@@ -159,20 +210,13 @@ function interactStep(content: ContentDB, state: GameState, objectId: Id, intera
   if (adjacent.some((h) => h.id === best)) return interact(best);
   if (state.controlMode === 'companions' && adjacent.length) return interact(bestHero(content, state, inter.check?.stat, adjacent)!);
   const leader = state.units[leaderId(state, best)];
-  const pm = dijkstra(g, leader.pos.x, leader.pos.y);
-  let tile = -1;
+  const goals: number[] = [];
   for (const t of objectFootprint(obj)) {
     for (let y = t.y - 1; y <= t.y + 1; y++) {
-      for (let x = t.x - 1; x <= t.x + 1; x++) {
-        if (!inBounds(g, x, y)) continue;
-        const i = idx(g, x, y);
-        if (pm.dist[i] >= INF || pm.dist[i] === 0) continue;
-        if (tile < 0 || pm.dist[i] < pm.dist[tile] || (pm.dist[i] === pm.dist[tile] && i < tile)) tile = i;
-      }
+      for (let x = t.x - 1; x <= t.x + 1; x++) if (inBounds(g, x, y)) goals.push(idx(g, x, y));
     }
   }
-  if (tile < 0) return adjacent.length ? interact(bestHero(content, state, inter.check?.stat, adjacent)!) : null;
-  return { type: 'explore', unitId: leader.id, to: { x: tile % g.w, y: Math.floor(tile / g.w) } };
+  return exploreToward(content, state, g, leader, goals) ?? (adjacent.length ? interact(bestHero(content, state, inter.check?.stat, adjacent)!) : null);
 }
 
 /** Walk onto the nearest tile of an armed enterTiles trigger. Null when it has fired, is not armed or is out of reach. */
@@ -184,23 +228,22 @@ function triggerStep(content: ContentDB, state: GameState, triggerId: Id): Actio
   const g = makeGrid(content, state);
   const leader = state.units[leaderId(state, state.playerHeroId)] ?? standingHeroes(state)[0];
   if (!leader || leader.downed) return null;
-  const pm = dijkstra(g, leader.pos.x, leader.pos.y);
-  let tile = -1;
+  const goals: number[] = [];
   let inside = false;
   for (const r of t.when.rects) {
     for (let y = r.y; y < r.y + r.h; y++) {
       for (let x = r.x; x < r.x + r.w; x++) {
         if (!inBounds(g, x, y)) continue;
-        const i = idx(g, x, y);
-        if (x === leader.pos.x && y === leader.pos.y) { inside = true; continue; }
-        if (pm.dist[i] >= INF) continue;
-        if (tile < 0 || pm.dist[i] < pm.dist[tile] || (pm.dist[i] === pm.dist[tile] && i < tile)) tile = i;
+        if (x === leader.pos.x && y === leader.pos.y) inside = true;
+        else goals.push(idx(g, x, y));
       }
     }
   }
-  if (tile >= 0) return { type: 'explore', unitId: leader.id, to: { x: tile % g.w, y: Math.floor(tile / g.w) } };
+  const go = exploreToward(content, state, g, leader, goals, t.id);
+  if (go) return go;
   if (inside) {
     // standing on a one-tile trigger: step off so it can be entered again
+    const pm = dijkstra(g, leader.pos.x, leader.pos.y);
     let out: Vec2 | undefined;
     for (let i = 0; i < pm.dist.length; i++) {
       if (pm.dist[i] >= INF || pm.dist[i] === 0) continue;

@@ -57,7 +57,7 @@ export interface DiceSystemOptions {
 const IMPACT_KINDS: DiceImpactKind[] = ['surface', 'die', 'wall'];
 const WINDUP = 0.17;
 const QUICK = 0.35;
-const HOLD_Y = 1.32;
+const HOLD_Y = 0.98;
 const FADE = 0.26;
 
 type State = 'idle' | 'held' | 'windup' | 'rolling' | 'quick' | 'settled';
@@ -99,7 +99,8 @@ const _sphere = new THREE.Sphere();
 const _c = new THREE.Color();
 const UP = new THREE.Vector3(0, 1, 0);
 
-const GOLD = new THREE.Color(0xffb93a);
+const GOLD = new THREE.Color(0xffa028);
+const HALO_GOLD = new THREE.Color(1.0, 0.4, 0.03);
 const COLD = new THREE.Color(0x9fd4ff);
 const WARM = new THREE.Color(0xffe0a0);
 
@@ -197,7 +198,7 @@ export class DiceSystem {
     this.root.matrixAutoUpdate = false;
     this.parent.add(this.root);
     const cut = opts.tray.cornerCut ?? 0;
-    this.simTray = { halfW: opts.tray.innerWidth / 2, halfD: opts.tray.innerDepth / 2, cut, ceiling: 2.6 };
+    this.simTray = { halfW: opts.tray.innerWidth / 2, halfD: opts.tray.innerDepth / 2, cut, ceiling: 2.6, wallHeight: opts.tray.wallHeight ?? 0.555 };
     this.rnd = mulberry32(opts.seed ?? (Math.random() * 0xffffffff) >>> 0);
     this.syncRoot();
   }
@@ -464,7 +465,7 @@ export class DiceSystem {
       shadow.name = 'die-contact-shadow';
       const fx = new THREE.Mesh(
         getFlatGeometry(),
-        new THREE.MeshBasicMaterial({ map: getHaloTexture(), color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
+        new THREE.MeshBasicMaterial({ map: getHaloTexture(), color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
       );
       fx.renderOrder = 2;
       fx.visible = false;
@@ -713,11 +714,11 @@ export class DiceSystem {
         const flare = Math.exp(-Math.pow((e - 0.3) / 0.2, 2));
         const glow = flare * 3.4 + smooth(e / 0.2) * 0.95;
         this.setEmissive(d, GOLD, glow, Math.min(1, glow));
-        u.diceFlash.value.copy(GOLD).multiplyScalar(flare * 0.3);
+        u.diceFlash.value.copy(GOLD).multiplyScalar(flare * 0.07);
         d.fx.visible = e < 1;
         d.fx.material.map = getHaloTexture();
-        d.fx.material.color.copy(GOLD);
-        d.fx.material.opacity = (1 - e) * (1 - e) * smooth(e / 0.12) * 0.9;
+        d.fx.material.color.copy(HALO_GOLD);
+        d.fx.material.opacity = (1 - e) * (1 - e) * smooth(e / 0.12);
         const s = size * (2.2 + easeOutCubic(e) * 5.5);
         d.fx.position.set(d.restPos.x, 0.008, d.restPos.z);
         d.fx.scale.set(s, 1, s);
@@ -744,7 +745,7 @@ export class DiceSystem {
         d.mesh.position.set(d.restPos.x + Math.sin(t * 95) * shake, d.restPos.y, d.restPos.z + Math.cos(t * 83) * shake);
         d.mesh.quaternion.copy(d.restQuat);
         this.setEmissive(d, COLD, flash * 3, Math.min(1, flash * 1.5 + smooth(e / 0.4)));
-        u.diceFlash.value.copy(COLD).multiplyScalar(flash * 0.35);
+        u.diceFlash.value.copy(COLD).multiplyScalar(flash * 0.16);
         d.dim = 1 - 0.5 * smooth(e / 0.5);
         mat.color.setRGB(d.dim * 0.92, d.dim * 0.97, d.dim * 1.04);
         d.fx.visible = e < 1;
@@ -761,7 +762,7 @@ export class DiceSystem {
         const pulse = Math.sin(Math.min(1, e / 0.7) * Math.PI);
         const glow = pulse * 1.5 + smooth(e / 0.3) * 0.4;
         this.setEmissive(d, WARM, glow, Math.min(1, glow * 1.2));
-        u.diceFlash.value.copy(WARM).multiplyScalar(pulse * 0.07);
+        u.diceFlash.value.copy(WARM).multiplyScalar(pulse * 0.03);
         d.fx.visible = e < 1;
         d.fx.material.map = getHaloTexture();
         d.fx.material.color.copy(WARM);

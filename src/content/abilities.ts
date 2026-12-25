@@ -155,18 +155,18 @@ const list: AbilityDef[] = [
   {
     id: 'sent_slam', name: 'Granite Slam', icon: 'fist', description: 'A crushing blow that hurls the target back.',
     apCost: 1, cooldown: 0, targeting: 'enemy', range: 1, needsLos: true, roll: 'attack',
-    damage: { dice: '1d10', stat: 'might', type: 'crush' }, effects: [{ type: 'knockback', distance: 1, collideDice: '1d6' }], anim: 'slam', tags: ['melee'],
+    damage: { dice: '2d10', stat: 'might', type: 'crush' }, effects: [{ type: 'knockback', distance: 1, collideDice: '1d6' }], anim: 'slam', tags: ['melee'],
   },
   {
     id: 'sent_lance', name: 'Rune Lance', icon: 'beam', description: 'A beam of lantern-light from the core.',
     apCost: 1, cooldown: 1, targeting: 'enemy', range: 6, needsLos: true, roll: 'attack',
-    damage: { dice: '1d8', stat: 'magic', type: 'arcane' }, effects: [], anim: 'lance', tags: ['ranged', 'spell'],
+    damage: { dice: '2d8', stat: 'magic', type: 'arcane' }, effects: [], anim: 'lance', tags: ['ranged', 'spell'],
   },
   {
     id: 'sent_tremor', name: 'Tremor Runes', icon: 'quake',
     description: 'Runes flare beneath the heroes. At the start of the Sentinel\'s next turn they erupt — move away! Afterwards its core is Exposed.',
     apCost: 1, cooldown: 2, targeting: 'self', range: 0, needsLos: false, roll: 'none',
-    effects: [{ type: 'telegraph', pattern: 'cross', radius: 1, count: 2, dice: '1d10', bonus: 2, status: 'slowed' }], anim: 'tremor', tags: ['area', 'telegraph'],
+    effects: [{ type: 'telegraph', pattern: 'cross', radius: 1, count: 2, dice: '2d10', bonus: 2, status: 'slowed' }], anim: 'tremor', tags: ['area', 'telegraph'],
   },
   {
     id: 'sent_stoneward', name: 'Stoneward', icon: 'guard', description: 'Plates of stone lock together: gains a 10 point shield.',

@@ -20,6 +20,8 @@ export interface ObjectView {
   /** subtle rim highlight when the pointer hovers it / it is interactable */
   setHighlight?(on: boolean): void;
   dispose?(): void;
+  /** standing figures (villagers, the forest spirit) expose their miniature so the presenter can direct them */
+  mini?: import('../minis/mini').Mini;
 }
 export type ObjectFactory = (def: ObjectDef, ctx: BoardContext) => ObjectView | null;
 

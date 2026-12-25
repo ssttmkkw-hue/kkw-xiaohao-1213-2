@@ -10,6 +10,8 @@ import { AudioGraph, type SfxOptions } from '../audio/graph';
 import { SFX, SFX_ROLES } from '../audio/sfx';
 import { SFX_TRIM } from '../audio/sfxTrim';
 import { mulberry32 } from '../audio/kit';
+import { AMBIENCE, ambienceDebug } from '../audio/ambience';
+import { musicDebug, TRACKS as TRACK_DEFS } from '../audio/music';
 
 const SR = 44100;
 const AMBIENCES: AmbiencePreset[] = ['title', 'village_day', 'village_dusk', 'village_festival', 'forest', 'crypt', 'crypt_boss'];
@@ -47,9 +49,17 @@ function filt(x: Float32Array, q: Biquad): Float32Array {
   return y;
 }
 
+/** 4th-order high-pass at 200 Hz: roughly what a laptop / phone speaker leaves of a sound. */
+function smallSpeaker(x: Float32Array, sr: number): Float32Array {
+  const w0 = (2 * Math.PI * 200) / sr, al = Math.sin(w0) / (2 * Math.SQRT1_2), c = Math.cos(w0), a0 = 1 + al;
+  const q: Biquad = { b0: (1 + c) / 2 / a0, b1: -(1 + c) / a0, b2: (1 + c) / 2 / a0, a1: (-2 * c) / a0, a2: (1 - al) / a0 };
+  return filt(filt(x, q), q);
+}
+
 /** K-weighted mean-square per window (summed over channels) → loudness in LUFS-like dB. */
-function loudnessWindows(chs: Float32Array[], sr: number, winSec: number, hopSec: number): number[] {
+function loudnessWindows(chsIn: Float32Array[], sr: number, winSec: number, hopSec: number, small = false): number[] {
   const kw = kWeighting(sr);
+  const chs = small ? chsIn.map((c) => smallSpeaker(c, sr)) : chsIn;
   const w = chs.map((c) => filt(filt(c, kw[0]), kw[1]));
   const win = Math.max(1, Math.floor(winSec * sr)), hop = Math.max(1, Math.floor(hopSec * sr));
   const out: number[] = [];
@@ -125,6 +135,8 @@ export interface Stats {
   rms: number;
   /** max momentary loudness (100 ms windows), K-weighted dB */
   loud: number;
+  /** the same after a 200 Hz high-pass (what survives on small speakers) */
+  loudSmall: number;
   centroid: number;
   dc: number;
   endSilent: boolean;
@@ -173,10 +185,12 @@ function analyse(buf: AudioBuffer, t0 = 0): Stats {
   const lw = loudnessWindows([L, R], SR, 0.1, 0.025);
   let loud = -120;
   for (const v of lw) if (v > loud) loud = v;
+  let loudSmall = -120;
+  for (const v of loudnessWindows([L, R], SR, 0.1, 0.025, true)) if (v > loudSmall) loudSmall = v;
   let startsClean = true;
   for (let i = 0; i < Math.min(n, Math.max(1, s0 - 64)); i++) if (Math.abs(mono[i]) > 1e-4) startsClean = false;
   return {
-    dur: active / SR, peak, rms: Math.sqrt(sum / active), loud, centroid: centroid(mono, SR, s0, last), dc: dc / active,
+    dur: active / SR, peak, rms: Math.sqrt(sum / active), loud, loudSmall, centroid: centroid(mono, SR, s0, last), dc: dc / active,
     endSilent, nan, maxDrop, startsClean,
   };
 }
@@ -216,6 +230,7 @@ async function measureAll(trims?: Partial<Record<string, number>>, names: readon
     const dry = await renderSfx(name, {}, 11, { trims, reverb: false });
     const a = runs[0];
     const loud = 10 * Math.log10(runs.reduce((s, r) => s + Math.pow(10, r.loud / 10), 0) / runs.length);
+    const loudSmall = 10 * Math.log10(runs.reduce((s, r) => s + Math.pow(10, r.loudSmall / 10), 0) / runs.length);
     const peak = Math.max(...runs.map((r) => r.peak));
     const issues: string[] = [];
     if (runs.some((r) => r.nan)) issues.push('NaN');
@@ -227,8 +242,9 @@ async function measureAll(trims?: Partial<Record<string, number>>, names: readon
     if (peak < 0.003) issues.push('inaudible');
     if (Math.abs(loud - R.lufs) > 2.5 && peak < R.peak * 0.97) issues.push('off target ' + (loud - R.lufs).toFixed(1) + ' dB');
     if (peak > R.peak * 1.12) issues.push('peak over role cap');
+    if (loud - loudSmall > 9) issues.push('mostly sub-bass (' + (loud - loudSmall).toFixed(0) + ' dB lost on small speakers)');
     rows.push({
-      ...a, loud, peak, name, role, target: R.lufs, trim: trims?.[name] ?? SFX_TRIM[name] ?? 1, dryMaxDrop: dry.maxDrop,
+      ...a, loud, loudSmall, peak, name, role, target: R.lufs, trim: trims?.[name] ?? SFX_TRIM[name] ?? 1, dryMaxDrop: dry.maxDrop,
       rms: runs.reduce((s, r) => s + r.rms, 0) / runs.length, ok: issues.length === 0, issues,
     });
   }
@@ -259,6 +275,8 @@ interface BedStats {
   rms: number;
   /** integrated (ungated) K-weighted loudness, and short-term (3 s) min / max */
   lufs: number;
+  /** integrated loudness after a 200 Hz high-pass */
+  lufsSmall: number;
   stMin: number;
   stMax: number;
   centroid: number;
@@ -300,8 +318,9 @@ function analyseBed(name: string, buf: AudioBuffer, seconds: number, isMusic: bo
   for (let i = n - third; i < n; i++) e3 += mono[i] * mono[i];
   const st = loudnessWindows([L, R], SR, 3, 1);
   const all = loudnessWindows([L, R], SR, n / SR - 0.01, n / SR);
+  const allSmall = loudnessWindows([L, R], SR, n / SR - 0.01, n / SR, true);
   const stats: BedStats = {
-    name, seconds, peak, rms: Math.sqrt(sum / n), lufs: all[0] ?? -120, stMin: Math.min(...st), stMax: Math.max(...st),
+    name, seconds, peak, rms: Math.sqrt(sum / n), lufs: all[0] ?? -120, lufsSmall: allSmall[0] ?? -120, stMin: Math.min(...st), stMax: Math.max(...st),
     centroid: centroid(mono, SR, 0, n), dc: dc / n, nan, longestGap: longest, drift: Math.sqrt(e3 / Math.max(e1, 1e-12)), ok: true, issues: [],
   };
   if (nan) stats.issues.push('NaN');
@@ -314,14 +333,48 @@ function analyseBed(name: string, buf: AudioBuffer, seconds: number, isMusic: bo
   return stats;
 }
 
-async function renderBed(kind: 'ambience' | 'music', name: string, seconds = 30, seed = 5): Promise<BedStats> {
+async function renderBed(kind: 'ambience' | 'music', name: string, seconds = 30, seed = 5, solo: number | string | null = null): Promise<BedStats> {
   const ctx = new OfflineAudioContext(2, Math.floor(SR * seconds), SR);
   const g = new AudioGraph(ctx, { rand: mulberry32(seed) });
-  if (kind === 'ambience') g.setAmbience(name as AmbiencePreset, 0, 0);
-  else g.setMusic(name as MusicTrack, 0, 0);
-  g.pump(seconds + 1);
+  ambienceDebug.solo = typeof solo === 'number' ? solo : null;
+  musicDebug.solo = typeof solo === 'string' ? solo : null;
+  try {
+    if (kind === 'ambience') g.setAmbience(name as AmbiencePreset, 0, 0);
+    else g.setMusic(name as MusicTrack, 0, 0);
+    g.pump(seconds + 1);
+  } finally {
+    ambienceDebug.solo = null;
+    musicDebug.solo = null;
+  }
   const buf = await ctx.startRendering();
-  return analyseBed(kind + ':' + name, buf, seconds, kind === 'music');
+  return analyseBed(kind + ':' + name + (solo !== null ? '[' + solo + ']' : ''), buf, seconds, kind === 'music');
+}
+
+/** Per-layer / per-instrument loudness, for balancing. */
+async function layerLevels(kind: 'ambience' | 'music', name: string, seconds = 30): Promise<string[]> {
+  const out: string[] = [];
+  const solos: Array<number | string> = kind === 'ambience'
+    ? AMBIENCE[name as Exclude<AmbiencePreset, 'none'>].layers.map((_, i) => i)
+    : ['harp', 'lute', 'pad', 'bell', 'flute', 'brass', 'drum', 'perc'];
+  for (const s of solos) {
+    const r = await renderBed(kind, name, seconds, 5, s);
+    if (r.rms < 1e-6) continue;
+    out.push(`${r.name} lufs ${r.lufs.toFixed(1)} st ${r.stMin.toFixed(1)}..${r.stMax.toFixed(1)} peak ${r.peak.toFixed(3)} cent ${Math.round(r.centroid)}`);
+  }
+  return out;
+}
+
+/** Render one line per speaker and measure it. */
+async function voiceLevels(text = 'Quiet village. Too quiet for a market day. Stay together?'): Promise<string[]> {
+  const out: string[] = [];
+  for (const sp of [...SPEAKER_NAMES, 'someone_unlisted']) {
+    const ctx = new OfflineAudioContext(2, SR * 8, SR);
+    const g = new AudioGraph(ctx, { rand: mulberry32(2) });
+    g.voice(sp, text, 0.05);
+    const st = analyse(await ctx.startRendering(), 0.05);
+    out.push(`${sp.padEnd(16)} dur ${st.dur.toFixed(2)} loud ${st.loud.toFixed(1)} small ${st.loudSmall.toFixed(1)} peak ${st.peak.toFixed(3)} cent ${Math.round(st.centroid)} endSilent ${st.endSilent} nan ${st.nan} drop ${st.maxDrop.toFixed(0)}`);
+  }
+  return out;
 }
 
 /** Master-chain sanity: small-signal gain, and the ceiling under gross overload. */
@@ -382,7 +435,7 @@ async function diceVariation(): Promise<Record<string, unknown>> {
   const corr: number[] = [];
   for (let i = 1; i < segs.length; i++) {
     let ab = 0, aa = 0, bb = 0;
-    for (let j = 0; j < segs[i].length; j++) {
+    for (let j = 0; j < Math.min(segs[i].length, segs[i - 1].length); j++) {
       ab += segs[i][j] * segs[i - 1][j];
       aa += segs[i][j] * segs[i][j];
       bb += segs[i - 1][j] * segs[i - 1][j];
@@ -411,6 +464,32 @@ async function renderMix(seconds = 30): Promise<BedStats & { musicAlone: number 
   const st = analyseBed('mix:forest+combat+sfx', buf, seconds, false);
   const m = await renderBed('music', 'combat', 10);
   return { ...st, musicAlone: m.lufs };
+}
+
+/** Dump the notes a track would play (first `bars` bars) without making sound — for checking the writing. */
+function scoreDump(track: Exclude<MusicTrack, 'none'>, bars = 8, seed = 5): string[] {
+  const def = TRACK_DEFS[track];
+  const rnd = mulberry32(seed);
+  const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const nn = (m: number): string => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+  const out: string[] = [];
+  for (let n = 0; n < bars; n++) {
+    const bt = 60 / def.bpm(n);
+    const ev: Array<[number, string]> = [];
+    const rec = (inst: string) => (t: number, m: number | number[] | string): void => {
+      ev.push([t / bt, inst + ':' + (Array.isArray(m) ? m.map(nn).join('+') : typeof m === 'number' ? nn(m) : m)]);
+    };
+    const fake = {
+      harp: rec('harp'), lute: rec('lute'), pad: rec('pad'), bell: rec('bell'), flute: rec('flute'), brass: rec('brass'), drum: rec('drum'),
+      shaker: (): void => undefined, jingle: (): void => undefined,
+      r: (a = 0, b = 1): number => a + (b - a) * rnd(), chance: (p: number): boolean => rnd() < p,
+    };
+    (def.bar as unknown as (b: unknown, n: number, t: number, bt: number) => void)(fake, n, 0, bt);
+    ev.sort((x, y) => x[0] - y[0]);
+    const pick = (inst: string): string => ev.filter((e) => e[1].startsWith(inst + ':')).map((e) => e[0].toFixed(2).replace(/\.?0+$/, '') + '=' + e[1].slice(inst.length + 1)).join(' ');
+    out.push(`bar ${n} | ` + ['harp', 'flute', 'brass', 'bell', 'lute', 'pad'].map((i) => (pick(i) ? i + ' ' + pick(i) : '')).filter(Boolean).join(' | '));
+  }
+  return out;
 }
 
 // ───────────────────────────────────────── live engine tests ─────────────────────────────────────────
@@ -474,7 +553,9 @@ async function safetyTest(): Promise<{ preUnlockOk: boolean; noWebAudioOk: boole
 }
 
 /** Run the real engine and throw everything at it. */
-async function liveStorm(seconds = 10): Promise<Record<string, unknown>> {
+let keptEngine: AudioEngine | null = null;
+
+async function liveStorm(seconds = 10, keep = false, perTick = 6): Promise<Record<string, unknown>> {
   const before = errors.length;
   const e = new AudioEngine();
   e.setAmbience('village_day');
@@ -496,11 +577,13 @@ async function liveStorm(seconds = 10): Promise<Record<string, unknown>> {
   const ambs: AmbiencePreset[] = ['village_dusk', 'forest', 'crypt', 'crypt_boss', 'village_festival', 'title', 'none', 'village_day'];
   const mus: MusicTrack[] = ['forest', 'combat', 'boss', 'victory', 'festival', 'crypt', 'none', 'title'];
   let nextSwitch = 1200, sw = 0, nextVoice = 400, vi = 0, nextSample = 0;
-  let maxVoices = 0;
+  let maxVoices = 0, acc = 0;
+  const audioStart = e.stats()?.time ?? 0;
   while (performance.now() - t0 < seconds * 1000) {
     const el = performance.now() - t0;
-    // ~6 sounds every 16 ms ≈ 370 triggers / second
-    for (let k = 0; k < 6; k++) {
+    // perTick sounds every ~16 ms (6 ≈ 370 triggers / second)
+    acc += perTick;
+    for (let k = 0; acc >= 1; k++, acc--) {
       const name = SFX_NAMES[(i * 7 + k * 13) % SFX_NAMES.length];
       e.sfx(name, {
         position: i % 3 === 0 ? undefined : { x: Math.sin(i) * 14, y: 0.3, z: Math.cos(i * 1.7) * 10 },
@@ -534,6 +617,8 @@ async function liveStorm(seconds = 10): Promise<Record<string, unknown>> {
     await sleep(16);
   }
   const atEnd = e.stats();
+  const wall = (performance.now() - t0) / 1000;
+  const audioAdvance = (atEnd?.time ?? 0) - audioStart;
   // pause / resume
   e.suspend();
   await sleep(300);
@@ -549,10 +634,14 @@ async function liveStorm(seconds = 10): Promise<Record<string, unknown>> {
   e.setMusic('none', 0.3);
   await sleep(7000);
   const settled = e.stats();
-  e.dispose();
-  e.sfx('ui_click');
+  if (keep) {
+    keptEngine = e;
+  } else {
+    e.dispose();
+    e.sfx('ui_click');
+  }
   return {
-    fired, maxVoices, samples, atEnd, settled, pausedState, frozen, resumedState, ready: true,
+    fired, perSecond: Math.round(fired / wall), maxVoices, realtimeRatio: +(audioAdvance / wall).toFixed(3), samples, atEnd, settled, pausedState, frozen, resumedState,
     errors: errors.slice(before),
   };
 }
@@ -631,6 +720,20 @@ function buildUi(): void {
 
 buildUi();
 
-const api = { renderSfx, measureAll, calibrate, renderBed, chainTest, diceVariation, renderMix, safetyTest, liveStorm, errors, AMBIENCES, TRACKS, SFX_NAMES, engine };
+/** After liveStorm(…, true): run the kept engine with ambience + music only (steady-state leak check). */
+function keptPlay(ambience: AmbiencePreset, music: MusicTrack): unknown {
+  keptEngine?.setAmbience(ambience, 0.5);
+  keptEngine?.setMusic(music, 0.5);
+  return keptEngine?.stats() ?? null;
+}
+function keptStats(): unknown {
+  return keptEngine?.stats() ?? null;
+}
+function keptDispose(): void {
+  keptEngine?.dispose();
+  keptEngine = null;
+}
+
+const api = { voiceLevels, keptPlay, keptStats, keptDispose, renderSfx, measureAll, calibrate, renderBed, layerLevels, scoreDump, chainTest, diceVariation, renderMix, safetyTest, liveStorm, errors, AMBIENCES, TRACKS, SFX_NAMES, engine };
 (window as unknown as { __audio: typeof api; __ready: boolean }).__audio = api;
 (window as unknown as { __ready: boolean }).__ready = true;

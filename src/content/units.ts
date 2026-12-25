@@ -126,7 +126,7 @@ const list: UnitDef[] = [
   },
   {
     id: 'sentinel', name: 'Stonebound Sentinel', title: 'Last Keeper of the Lantern', team: 'enemies', model: 'sentinel', role: 'Boss',
-    stats: { maxHp: 60, armor: 4, move: 3, might: 4, magic: 3, finesse: 0, spirit: 3, accuracy: 6, initiative: 0 },
+    stats: { maxHp: 170, armor: 6, move: 4, might: 4, magic: 3, finesse: 0, spirit: 3, accuracy: 9, initiative: 0 },
     abilities: ['sent_slam', 'sent_lance', 'sent_tremor', 'sent_stoneward'], tags: ['construct', 'boss'], ai: 'boss',
     passives: ['runicWard', 'phases'],
     resist: { pierce: 0.5, crush: 1.5, fire: 0.5 },

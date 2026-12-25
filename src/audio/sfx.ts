@@ -36,9 +36,9 @@ export type SfxRole =
 export const SFX_ROLES: Record<SfxRole, { lufs: number; peak: number; prio: number }> = {
   ui_soft: { lufs: -40, peak: 0.1, prio: 0 },
   ui: { lufs: -33, peak: 0.2, prio: 1 },
-  step: { lufs: -33, peak: 0.22, prio: 0 },
-  small: { lufs: -30, peak: 0.28, prio: 1 },
-  dice: { lufs: -26, peak: 0.4, prio: 2 },
+  step: { lufs: -31, peak: 0.25, prio: 0 },
+  small: { lufs: -29, peak: 0.3, prio: 1 },
+  dice: { lufs: -24, peak: 0.45, prio: 2 },
   light: { lufs: -27, peak: 0.35, prio: 1 },
   cast: { lufs: -24, peak: 0.45, prio: 2 },
   creature: { lufs: -24, peak: 0.45, prio: 2 },
@@ -77,9 +77,9 @@ function crackles(v: V, n: number, t0: number, t1: number, g: number): void {
 }
 
 function grind(v: V, dt: number, len: number, g: number): void {
-  v.nz(dt, { c: 'b', g: 0.9 * g, a: 0.1, h: len * 0.5, d: len * 0.4, f: 320, f2: 240, q: 1.2, trem: 27, tremDepth: 0.7 });
+  v.nz(dt, { c: 'p', g: 0.9 * g, a: 0.1, h: len * 0.5, d: len * 0.4, hp: 130, f: 340, f2: 250, q: 1.1, trem: 27, tremDepth: 0.7 });
   v.nz(dt, { c: 'p', g: 0.25 * g, a: 0.1, h: len * 0.5, d: len * 0.35, f: 1300, f2: 900, q: 1.5, trem: 41, tremDepth: 0.8 });
-  v.tone(dt, { f: 48, f2: 40, g: 0.3 * g, a: 0.1, h: len * 0.45, d: len * 0.4 });
+  v.tone(dt, { type: 'triangle', f: 62, f2: 52, g: 0.22 * g, a: 0.1, h: len * 0.45, d: len * 0.4 });
   v.creak(dt + 0.05, { f: 22, f2: 16, d: len * 0.85, g: 0.12 * g, bp: 700, bp2: 1100, q: 6 });
 }
 
@@ -119,9 +119,9 @@ const R: Record<SfxName, SfxDef> = {
   ui_deny: {
     role: 'ui', rev: 0.02,
     fn: (v) => {
-      v.knock(0, { m: 'wood', f: 190, g: 0.5, d: 0.06, bright: 0.6 });
-      v.knock(0.11, { m: 'wood', f: 150, g: 0.45, d: 0.07, bright: 0.6 });
-      v.tone(0, { f: 110, g: 0.2, a: 0.003, d: 0.08 });
+      v.knock(0, { m: 'wood', f: 250, g: 0.5, d: 0.06, bright: 0.6 });
+      v.knock(0.11, { m: 'wood', f: 196, g: 0.45, d: 0.07, bright: 0.6 });
+      v.tone(0, { f: 125, g: 0.1, a: 0.003, d: 0.07 });
     },
   },
   select: {
@@ -383,10 +383,12 @@ const R: Record<SfxName, SfxDef> = {
   arcane_bolt: {
     role: 'cast', rev: 0.2,
     fn: (v) => {
-      v.tone(0, { f: 1500, f2: 520, g: 0.3, a: 0.004, d: 0.26, type: 'triangle', vib: 40, vibRate: 38 });
-      v.tone(0, { f: 2250, f2: 780, g: 0.12, a: 0.004, d: 0.2 });
-      v.nz(0, { c: 'p', g: 0.3, a: 0.02, d: 0.22, f: 3000, f2: 1200, q: 1.4 });
-      v.bell(0, { f: 1760, g: 0.12, d: 0.25, k: 'glass' });
+      // a breath of air with glass in it — deliberately not a pitched "zap"
+      v.nz(0, { c: 'p', g: 0.5, a: 0.03, d: 0.24, f: 3200, f2: 1300, q: 1.3 });
+      v.nz(0, { g: 0.12, a: 0.02, d: 0.14, hp: 5000 });
+      v.bell(0, { f: hz(93) * v.r(0.98, 1.02), g: 0.16, d: 0.3, k: 'glass' });
+      v.bell(0.03, { f: hz(100) * v.r(0.98, 1.02), g: 0.1, d: 0.22, k: 'glass' });
+      v.tone(0, { f: hz(93), f2: hz(90), g: 0.07, a: 0.01, d: 0.24, trem: 29, tremDepth: 0.7 });
     },
   },
   arcane_hit: {
@@ -401,7 +403,7 @@ const R: Record<SfxName, SfxDef> = {
   fire_cast: {
     role: 'cast', rev: 0.12,
     fn: (v) => {
-      v.nz(0, { c: 'b', g: 0.9, a: 0.18, d: 0.35, ft: 'lowpass', f: 300, fm: 2200, f2: 500, trem: 23, tremDepth: 0.45 });
+      v.nz(0, { c: 'p', g: 0.8, a: 0.18, d: 0.35, hp: 90, ft: 'lowpass', f: 300, fm: 2200, f2: 500, trem: 23, tremDepth: 0.45 });
       v.nz(0.02, { c: 'p', g: 0.25, a: 0.15, d: 0.3, f: 1500, f2: 3500, q: 0.8, trem: 31, tremDepth: 0.6 });
       v.tone(0, { f: 70, f2: 120, g: 0.2, a: 0.15, d: 0.3 });
     },
@@ -409,8 +411,8 @@ const R: Record<SfxName, SfxDef> = {
   fire_burst: {
     role: 'impact', rev: 0.2, duck: 0.3,
     fn: (v) => {
-      v.tone(0, { f: 95, f2: 42, g: 0.7, a: 0.003, d: 0.45 });
-      v.nz(0, { c: 'b', g: 1, a: 0.004, d: 0.7, ft: 'lowpass', f: 3200, f2: 250, trem: 19, tremDepth: 0.3 });
+      v.tone(0, { f: 100, f2: 46, g: 0.5, a: 0.003, d: 0.4 });
+      v.nz(0, { c: 'p', g: 0.9, a: 0.004, d: 0.7, hp: 70, ft: 'lowpass', f: 3200, f2: 300, trem: 19, tremDepth: 0.3 });
       v.nz(0, { c: 'p', g: 0.35, a: 0.002, d: 0.25, f: 1800, f2: 600, q: 0.7 });
       crackles(v, 8, 0.12, 0.7, 0.12);
     },
@@ -463,7 +465,7 @@ const R: Record<SfxName, SfxDef> = {
   radiant: {
     role: 'impact', rev: 0.3, duck: 0.3,
     fn: (v) => {
-      v.tone(0, { f: hz(D4), f2: hz(D6), ft: 0.22, g: 0.2, a: 0.03, d: 0.5, type: 'triangle', lp: 3000 });
+      [D4, 66, A4, D5, Fs5, A5].forEach((m, i) => v.pluck(i * 0.033, { f: hz(m), g: 0.3 + i * 0.03, bright: 0.9, pan: -0.3 + i * 0.12 }));
       v.bell(0.2, { f: hz(D6), g: 0.35, d: 1.1, k: 'bell' });
       v.bell(0.2, { f: hz(93), g: 0.15, d: 0.8, k: 'chime' });
       v.nz(0.15, { g: 0.25, a: 0.06, d: 0.5, hp: 5000 });
@@ -487,8 +489,10 @@ const R: Record<SfxName, SfxDef> = {
   hit_flesh: {
     role: 'hit', rev: 0.06, duck: 0.1,
     fn: (v) => {
-      v.tone(0, { f: 150 * v.r(0.9, 1.1), f2: 65, g: 0.6, a: 0.002, d: 0.11 });
-      v.nz(0, { c: 'p', g: 0.5, a: 0.001, d: 0.05, ft: 'lowpass', f: 1400 + 800 * v.s });
+      const p = v.r(0.9, 1.1);
+      v.tone(0, { f: 180 * p, f2: 90, g: 0.45, a: 0.002, d: 0.1 });
+      v.tone(0, { f: 430 * p, f2: 220, g: 0.2, a: 0.001, d: 0.05 });
+      v.nz(0, { c: 'p', g: 0.75, a: 0.001, d: 0.055, ft: 'lowpass', f: 1400 + 800 * v.s });
       v.nz(0, { g: 0.12, a: 0.0005, d: 0.012, f: 2600, q: 1 });
     },
   },
@@ -530,10 +534,11 @@ const R: Record<SfxName, SfxDef> = {
   knockback_thud: {
     role: 'hit', rev: 0.1, duck: 0.15,
     fn: (v) => {
-      v.tone(0, { f: 100, f2: 40, g: 0.7, a: 0.002, d: 0.25 });
-      v.nz(0, { c: 'b', g: 0.8, a: 0.002, d: 0.12, ft: 'lowpass', f: 700 });
-      v.nz(0.08, { c: 'p', g: 0.2, a: 0.03, d: 0.2, f: 900, f2: 500, q: 0.8 });
-      v.knock(0, { m: 'wood', f: 170, g: 0.3, d: 0.08 });
+      v.tone(0, { f: 120, f2: 55, g: 0.5, a: 0.002, d: 0.22 });
+      v.nz(0, { c: 'p', g: 0.8, a: 0.002, d: 0.1, ft: 'lowpass', f: 1300 });
+      v.nz(0.08, { c: 'p', g: 0.3, a: 0.03, d: 0.2, f: 900, f2: 500, q: 0.8 });
+      v.knock(0, { m: 'wood', f: 210, g: 0.55, d: 0.08 });
+      v.knock(0.003, { m: 'wood', f: 480, g: 0.2, d: 0.05 });
     },
   },
   shatter: {
@@ -618,7 +623,7 @@ const R: Record<SfxName, SfxDef> = {
     role: 'cast', rev: 0.15,
     fn: (v) => {
       v.nz(0, { c: 'p', g: 0.35, a: 0.03, d: 0.1, f: 2400, f2: 5200, q: 2 });
-      v.tone(0, { f: 900, f2: 2700, g: 0.12, a: 0.01, d: 0.09, type: 'triangle' });
+      v.bell(0.07, { f: hz(98) * v.r(0.97, 1.03), g: 0.08, d: 0.15, k: 'glass' });
       v.knock(0.08, { m: 'glass', f: 2100 * v.r(0.9, 1.1), g: 0.35, d: 0.15 });
       v.knock(0.085, { m: 'wood', f: 500, g: 0.25, d: 0.04 });
     },
@@ -636,20 +641,22 @@ const R: Record<SfxName, SfxDef> = {
   stone_step: {
     role: 'hit', rev: 0.2, duck: 0.1,
     fn: (v) => {
-      v.tone(0, { f: 78, f2: 42, g: 0.75, a: 0.003, d: 0.28 });
-      v.knock(0, { m: 'stone', f: 170 * v.r(0.9, 1.1), g: 0.4, d: 0.1 });
-      v.nz(0, { c: 'b', g: 0.7, a: 0.002, d: 0.1, ft: 'lowpass', f: 500 });
+      v.tone(0, { f: 82, f2: 46, g: 0.55, a: 0.003, d: 0.26 });
+      v.knock(0, { m: 'stone', f: 170 * v.r(0.9, 1.1), g: 0.6, d: 0.11 });
+      v.knock(0.004, { m: 'stone', f: 410 * v.r(0.9, 1.1), g: 0.3, d: 0.06 });
+      v.nz(0, { c: 'p', g: 0.5, a: 0.002, d: 0.09, ft: 'lowpass', f: 900 });
       for (let i = 0; i < 4; i++) v.nz(v.r(0.04, 0.19), { g: 0.06 * v.r(0.3, 1), a: 0.001, d: 0.015, f: v.r(2500, 4500), q: 1.5 });
     },
   },
   stone_slam: {
     role: 'huge', rev: 0.3, duck: 0.5,
     fn: (v) => {
-      v.tone(0, { f: 68, f2: 30, g: 0.9, a: 0.003, d: 0.6 });
-      v.tone(0, { f: 120, f2: 50, g: 0.35, a: 0.002, d: 0.25 });
-      v.nz(0, { c: 'b', g: 1, a: 0.002, d: 0.3, ft: 'lowpass', f: 1200, f2: 200 });
-      v.knock(0, { m: 'stone', f: 210, g: 0.5, d: 0.15 });
-      for (let i = 0; i < 10; i++) v.knock(v.r(0.1, 0.7), { m: 'stone', f: v.r(500, 2000), g: 0.1 * v.r(0.3, 1), d: 0.04, pan: v.r(-0.6, 0.6) });
+      v.tone(0, { f: 74, f2: 34, g: 0.7, a: 0.003, d: 0.55 });
+      v.tone(0, { f: 150, f2: 70, g: 0.4, a: 0.002, d: 0.25 });
+      v.nz(0, { c: 'p', g: 0.9, a: 0.002, d: 0.3, ft: 'lowpass', f: 1400, f2: 220 });
+      v.knock(0, { m: 'stone', f: 210, g: 0.7, d: 0.15 });
+      v.knock(0.004, { m: 'stone', f: 520, g: 0.3, d: 0.08 });
+      for (let i = 0; i < 10; i++) v.knock(v.r(0.1, 0.7), { m: 'stone', f: v.r(500, 2000), g: 0.16 * v.r(0.3, 1), d: 0.04, pan: v.r(-0.6, 0.6) });
       v.nz(0.05, { c: 'p', g: 0.15, a: 0.05, d: 0.5, f: 1500, f2: 600, q: 0.6 });
     },
   },
@@ -668,23 +675,24 @@ const R: Record<SfxName, SfxDef> = {
   tremor_warn: {
     role: 'world', rev: 0.25, duck: 0.2,
     fn: (v) => {
-      v.nz(0, { c: 'b', g: 1, a: 0.6, h: 0.2, d: 0.45, ft: 'lowpass', f: 90, f2: 160, trem: 8, tremDepth: 0.5 });
-      v.tone(0, { f: 38, f2: 56, g: 0.5, a: 0.6, h: 0.2, d: 0.4, trem: 8, tremDepth: 0.4 });
+      v.nz(0, { c: 'b', g: 0.5, a: 0.6, h: 0.2, d: 0.45, ft: 'lowpass', f: 110, f2: 200, trem: 8, tremDepth: 0.5 });
+      v.nz(0, { c: 'p', g: 0.9, a: 0.6, h: 0.2, d: 0.4, hp: 150, f: 260, f2: 380, q: 0.9, trem: 8, tremDepth: 0.6 });
+      v.tone(0, { type: 'triangle', f: 46, f2: 70, g: 0.3, a: 0.6, h: 0.2, d: 0.4, trem: 8, tremDepth: 0.4 });
       for (let i = 0; i < 8; i++) {
         const u = i / 8;
-        v.knock(0.2 + 0.9 * u + v.r(0, 0.05), { m: 'stone', f: v.r(900, 2700), g: 0.05 + 0.08 * u, d: 0.03, pan: v.r(-0.6, 0.6) });
+        v.knock(0.2 + 0.9 * u + v.r(0, 0.05), { m: 'stone', f: v.r(900, 2700), g: 0.1 + 0.12 * u, d: 0.03, pan: v.r(-0.6, 0.6) });
       }
     },
   },
   tremor_erupt: {
     role: 'huge', rev: 0.3, duck: 0.5,
     fn: (v) => {
-      v.tone(0, { f: 72, f2: 28, g: 0.9, a: 0.003, d: 0.8 });
-      v.nz(0, { c: 'b', g: 1, a: 0.003, d: 0.7, ft: 'lowpass', f: 1800, f2: 150 });
+      v.tone(0, { f: 76, f2: 32, g: 0.7, a: 0.003, d: 0.75 });
+      v.nz(0, { c: 'p', g: 0.9, a: 0.003, d: 0.7, ft: 'lowpass', f: 1800, f2: 200 });
       v.nz(0, { c: 'p', g: 0.4, a: 0.002, d: 0.3, f: 1500, f2: 500, q: 0.6 });
       for (let i = 0; i < 14; i++) {
         const u = v.r();
-        v.knock(u * u * 0.7, { m: 'stone', f: v.r(260, 1560), g: 0.22 * v.r(0.3, 1), d: 0.06, pan: v.r(-0.7, 0.7) });
+        v.knock(u * u * 0.7, { m: 'stone', f: v.r(260, 1560), g: 0.3 * v.r(0.3, 1), d: 0.06, pan: v.r(-0.7, 0.7) });
       }
       v.nz(0.1, { c: 'p', g: 0.12, a: 0.1, d: 0.7, f: 2500, f2: 800, q: 0.5 });
     },
@@ -693,8 +701,8 @@ const R: Record<SfxName, SfxDef> = {
     role: 'sting', rev: 0.4, duck: 0.5,
     fn: (v) => {
       v.vox(0, { f: 44, fm: 52, f2: 68, d: 1.5, a: 0.5, g: 0.5, forms: [[180, 4, 1], [420, 5, 0.6], [900, 6, 0.2]], jit: 17, jitDepth: 50 });
-      v.nz(0.1, { c: 'b', g: 0.7, a: 0.3, h: 0.5, d: 0.5, f: 280, q: 1.2, trem: 23, tremDepth: 0.7 });
-      v.tone(0, { f: 36, f2: 48, g: 0.4, a: 0.6, h: 0.4, d: 0.6 });
+      v.nz(0.1, { c: 'p', g: 0.7, a: 0.3, h: 0.5, d: 0.5, hp: 120, f: 300, q: 1.1, trem: 23, tremDepth: 0.7 });
+      v.tone(0, { type: 'triangle', f: 46, f2: 62, g: 0.28, a: 0.6, h: 0.4, d: 0.6 });
       [D4, A4, D5].forEach((m, i) => v.bell(0.9 + i * 0.18, { f: hz(m + 12), g: 0.08, d: 0.9, k: 'bowl' }));
       v.knock(1.45, { m: 'stone', f: 150, g: 0.4, d: 0.12 });
       v.tone(1.45, { f: 70, f2: 38, g: 0.5, a: 0.003, d: 0.3 });
@@ -703,12 +711,13 @@ const R: Record<SfxName, SfxDef> = {
   sentinel_die: {
     role: 'huge', rev: 0.4, duck: 0.6,
     fn: (v) => {
-      v.vox(0, { f: 72, f2: 28, d: 1.6, a: 0.08, g: 0.5, forms: [[200, 4, 1], [460, 5, 0.6], [950, 6, 0.2]], jit: 14, jitDepth: 70 });
+      v.vox(0, { f: 72, f2: 28, d: 1.6, a: 0.08, g: 0.6, forms: [[200, 4, 1], [460, 5, 0.6], [950, 6, 0.2]], jit: 14, jitDepth: 70 });
       v.tone(0, { type: 'sawtooth', f: 165, f2: 41, g: 0.15, a: 0.05, d: 1.5, lp: 600, lp2: 200, trem: 9, tremDepth: 0.5 });
       for (let i = 0; i < 6; i++) v.knock(v.r(0, 0.8), { m: 'stone', f: v.r(700, 2200), g: 0.2 * v.r(0.4, 1), d: 0.05, pan: v.r(-0.5, 0.5) });
-      for (let i = 0; i < 18; i++) v.knock(v.r(0.5, 1.7), { m: 'stone', f: v.r(240, 1500), g: 0.18 * v.r(0.3, 1), d: 0.07, pan: v.r(-0.7, 0.7) });
-      v.tone(1.5, { f: 62, f2: 28, g: 0.9, a: 0.003, d: 0.7 });
-      v.nz(1.5, { c: 'b', g: 1, a: 0.003, d: 0.5, ft: 'lowpass', f: 1400, f2: 180 });
+      for (let i = 0; i < 18; i++) v.knock(v.r(0.5, 1.7), { m: 'stone', f: v.r(240, 1500), g: 0.26 * v.r(0.3, 1), d: 0.07, pan: v.r(-0.7, 0.7) });
+      v.tone(1.5, { f: 70, f2: 34, g: 0.6, a: 0.003, d: 0.65 });
+      v.knock(1.5, { m: 'stone', f: 190, g: 0.5, d: 0.16 });
+      v.nz(1.5, { c: 'p', g: 0.8, a: 0.003, d: 0.5, ft: 'lowpass', f: 1400, f2: 220 });
       v.nz(1.55, { c: 'p', g: 0.12, a: 0.1, d: 0.9, f: 2200, f2: 700, q: 0.5 });
     },
   },
@@ -724,9 +733,9 @@ const R: Record<SfxName, SfxDef> = {
   rune_lance: {
     role: 'impact', rev: 0.3, duck: 0.3,
     fn: (v) => {
-      v.tone(0, { type: 'sawtooth', f: 980, f2: 190, g: 0.25, a: 0.01, d: 0.4, lp: 2600, lp2: 700, trem: 47, tremDepth: 0.5 });
-      v.tone(0, { f: 1960, f2: 380, g: 0.1, a: 0.01, d: 0.3 });
-      v.nz(0, { c: 'p', g: 0.3, a: 0.02, d: 0.3, f: 2600, f2: 700, q: 1.3 });
+      v.tone(0, { type: 'sawtooth', f: 294, f2: 220, g: 0.2, a: 0.01, d: 0.4, lp: 1800, lp2: 500, trem: 47, tremDepth: 0.6 });
+      v.nz(0, { c: 'p', g: 0.5, a: 0.02, d: 0.32, f: 2400, f2: 800, q: 1.2, trem: 47, tremDepth: 0.5 });
+      v.nz(0, { g: 0.1, a: 0.01, d: 0.15, hp: 4500 });
       v.knock(0.02, { m: 'stone', f: 300, g: 0.3, d: 0.12 });
       v.bell(0, { f: hz(D5), g: 0.12, d: 0.6, k: 'bowl' });
       v.tone(0, { f: 90, f2: 50, g: 0.4, a: 0.004, d: 0.2 });
@@ -746,11 +755,12 @@ const R: Record<SfxName, SfxDef> = {
   gate_open: {
     role: 'world', rev: 0.2, duck: 0.15,
     fn: (v) => {
-      for (let i = 0; i < 9; i++) v.knock(i * 0.085 + v.r(0, 0.03), { m: 'metal', f: 1700 * v.r(0.7, 1.3), g: 0.12 * v.r(0.5, 1), d: 0.06, pan: v.r(-0.3, 0.3) });
-      v.creak(0.1, { f: 22, fm: 36, f2: 20, d: 1.0, g: 0.45, bp: 380, bp2: 900, q: 7 });
-      v.nz(0.1, { c: 'b', g: 0.5, a: 0.2, h: 0.4, d: 0.4, f: 220, q: 1, trem: 19, tremDepth: 0.6 });
-      v.knock(1.12, { m: 'wood', f: 110, g: 0.6, d: 0.14 });
-      v.tone(1.12, { f: 75, f2: 40, g: 0.5, a: 0.003, d: 0.25 });
+      for (let i = 0; i < 9; i++) v.knock(i * 0.085 + v.r(0, 0.03), { m: 'metal', f: 1700 * v.r(0.7, 1.3), g: 0.2 * v.r(0.5, 1), d: 0.06, pan: v.r(-0.3, 0.3) });
+      v.creak(0.1, { f: 22, fm: 36, f2: 20, d: 1.0, g: 0.6, bp: 520, bp2: 1150, q: 7 });
+      v.nz(0.1, { c: 'p', g: 0.5, a: 0.2, h: 0.4, d: 0.4, hp: 100, f: 240, q: 1, trem: 19, tremDepth: 0.6 });
+      v.knock(1.12, { m: 'wood', f: 150, g: 0.6, d: 0.14 });
+      v.knock(1.123, { m: 'wood', f: 330, g: 0.3, d: 0.08 });
+      v.tone(1.12, { f: 90, f2: 50, g: 0.35, a: 0.003, d: 0.22 });
     },
   },
   secret_open: {
@@ -792,7 +802,7 @@ const R: Record<SfxName, SfxDef> = {
         v.bell(i * 0.08, { f: hz(m), g: 0.2, d: 1.4, k: 'bowl' });
         v.tone(i * 0.08, { f: hz(m), g: 0.05, a: 0.3, h: 0.3, d: 0.8, trem: 6 + i, tremDepth: 0.5 });
       });
-      v.tone(0, { f: hz(64), f2: hz(88), ft: 0.5, g: 0.08, a: 0.1, d: 0.6, type: 'triangle' });
+      v.tone(0, { f: hz(76), f2: hz(88), ft: 0.5, g: 0.05, a: 0.15, d: 0.6 });
       sparkles(v, 6, 0.2, 0.9, 2500, 6000, 0.04);
       v.nz(0, { g: 0.06, a: 0.3, d: 0.6, hp: 7000 });
     },
@@ -800,8 +810,10 @@ const R: Record<SfxName, SfxDef> = {
   pylon_down: {
     role: 'impact', rev: 0.3, duck: 0.3,
     fn: (v) => {
-      v.tone(0, { type: 'sawtooth', f: 440, f2: 60, g: 0.25, a: 0.01, d: 0.9, lp: 1800, lp2: 300, trem: 12, tremDepth: 0.6 });
-      v.tone(0, { f: 880, f2: 90, g: 0.1, a: 0.01, d: 0.7 });
+      // a singing crystal losing its note: the tone sags an octave and gutters out
+      v.tone(0, { f: hz(76), f2: hz(64), g: 0.22, a: 0.01, d: 0.9, trem: 9, tremDepth: 0.6 });
+      v.tone(0, { f: hz(83), f2: hz(71), g: 0.09, a: 0.01, d: 0.7, trem: 13, tremDepth: 0.6 });
+      v.bell(0, { f: hz(76), g: 0.18, d: 0.5, k: 'bowl' });
       v.knock(0.1, { m: 'stone', f: 260, g: 0.35, d: 0.1 });
       for (let i = 0; i < 6; i++) v.bell(v.r(0.1, 0.5), { f: v.r(2000, 5000), g: 0.06, d: 0.15, k: 'glass', pan: v.r(-0.6, 0.6) });
       v.tone(0.75, { f: 80, f2: 40, g: 0.4, a: 0.004, d: 0.25 });
@@ -827,7 +839,7 @@ const R: Record<SfxName, SfxDef> = {
         v.nz(dt, { g: 0.3, a: 0.0005, d: 0.02, hp: 3500 });
         v.knock(dt, { m: 'stone', f: 1900 * v.r(0.9, 1.1), g: 0.15, d: 0.03 });
       }
-      v.nz(0.26, { c: 'b', g: 0.9, a: 0.12, d: 0.5, ft: 'lowpass', f: 250, fm: 1400, f2: 400, trem: 17, tremDepth: 0.4 });
+      v.nz(0.26, { c: 'p', g: 0.8, a: 0.12, d: 0.5, hp: 90, ft: 'lowpass', f: 250, fm: 1400, f2: 400, trem: 17, tremDepth: 0.4 });
       crackles(v, 9, 0.35, 1.1, 0.14);
     },
   },
@@ -835,7 +847,7 @@ const R: Record<SfxName, SfxDef> = {
     role: 'world', rev: 0.25, duck: 0.15,
     fn: (v) => {
       v.tone(0.02, { f: 60, f2: 95, g: 0.3, a: 0.1, d: 0.4 });
-      v.nz(0, { c: 'b', g: 1, a: 0.1, d: 0.7, ft: 'lowpass', f: 250, fm: 1900, f2: 350, trem: 15, tremDepth: 0.4 });
+      v.nz(0, { c: 'p', g: 0.9, a: 0.1, d: 0.7, hp: 80, ft: 'lowpass', f: 250, fm: 1900, f2: 350, trem: 15, tremDepth: 0.4 });
       v.knock(0, { m: 'metal', f: 300, g: 0.12, d: 0.6 });
       crackles(v, 10, 0.2, 1.1, 0.14);
     },
@@ -905,11 +917,11 @@ const R: Record<SfxName, SfxDef> = {
   reveal_room: {
     role: 'notify', rev: 0.4, duck: 0.3,
     fn: (v) => {
-      v.nz(0, { c: 'b', g: 0.6, a: 0.05, d: 0.4, f: 300, q: 1.2, trem: 25, tremDepth: 0.6 });
-      v.tone(0.15, { f: 98, f2: 73, g: 0.5, a: 0.15, d: 0.8 });
-      v.tone(0.15, { f: 147, g: 0.2, a: 0.2, d: 0.7 });
-      v.bell(0.4, { f: hz(D5), g: 0.16, d: 1.4, k: 'bowl' });
-      v.bell(0.55, { f: hz(A5), g: 0.12, d: 1.4, k: 'bowl' });
+      v.nz(0, { c: 'p', g: 0.6, a: 0.05, d: 0.4, hp: 120, f: 320, q: 1.1, trem: 25, tremDepth: 0.6 });
+      v.tone(0.15, { f: 98, f2: 73, g: 0.35, a: 0.15, d: 0.8 });
+      v.tone(0.15, { type: 'triangle', f: 147, g: 0.3, a: 0.2, d: 0.7 });
+      v.bell(0.4, { f: hz(D5), g: 0.2, d: 1.4, k: 'bowl' });
+      v.bell(0.55, { f: hz(A5), g: 0.15, d: 1.4, k: 'bowl' });
       v.nz(0.2, { c: 'p', g: 0.1, a: 0.3, d: 0.7, f: 800, f2: 2000, q: 1 });
     },
   },
@@ -938,7 +950,7 @@ const R: Record<SfxName, SfxDef> = {
       v.drum(0.32, { k: 'low', g: 0.9 });
       v.nz(0.3, { g: 0.2, a: 0.02, d: 0.35, f: 5000, f2: 7500, q: 4 });
       v.knock(0.3, { m: 'metal', f: 2100, g: 0.12, d: 0.4 });
-      [38, 45, 50, 53].forEach((m, i) => v.tone(0.3, { type: 'sawtooth', f: hz(m), g: 0.12, a: 0.08, h: 0.3, d: 0.6, lp: 500, lp2: 1100, det: (i - 1.5) * 4 }));
+      [38, 45, 50, 53].forEach((m, i) => v.tone(0.3, { type: 'sawtooth', f: hz(m), g: 0.16, a: 0.08, h: 0.3, d: 0.6, lp: 700, lp2: 1500, det: (i - 1.5) * 4 }));
       [D4, A4, B4, A4].forEach((m, i) => v.pluck(0.34 + i * 0.11, { f: hz(m), g: 0.4, bright: 0.9 }));
     },
   },
@@ -978,7 +990,7 @@ const R: Record<SfxName, SfxDef> = {
     role: 'sting', rev: 0.4, duck: 0.7,
     fn: (v) => {
       // the Lantern catches: a soft whoomph of flame, then its theme (major) on bells and harp
-      v.nz(0, { c: 'b', g: 0.6, a: 0.15, d: 0.6, ft: 'lowpass', f: 250, fm: 1500, f2: 400, trem: 14, tremDepth: 0.35 });
+      v.nz(0, { c: 'p', g: 0.55, a: 0.15, d: 0.6, hp: 90, ft: 'lowpass', f: 250, fm: 1500, f2: 400, trem: 14, tremDepth: 0.35 });
       [50, 57, D4, 66, A4].forEach((m, i) => v.tone(0.1, { f: hz(m), g: 0.09, a: 0.5, h: 1.2, d: 1.3, type: 'triangle', lp: 1800, det: (i - 2) * 4 }));
       const notes = [D5, A5, 83, A5, Fs5, D6];
       const times = [0, 0.28, 0.56, 0.7, 0.84, 1.26];

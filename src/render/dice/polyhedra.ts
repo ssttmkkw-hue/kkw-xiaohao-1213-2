@@ -520,13 +520,13 @@ function buildShape(type: DieType): DieShape {
         pos = v3.add(polygonAreaCentroid(vertices, faces[f]), v3.scale(up, -0.012));
         k = 0.98;
       } else if (type === 'd8') {
-        pos = v3.add(pos, v3.scale(up, -0.012));
-        k = 0.86;
+        pos = v3.add(pos, v3.scale(up, -0.014));
+        k = 0.95;
       } else if (type === 'd20') {
-        pos = v3.add(pos, v3.scale(up, -0.006));
-        k = 0.8;
+        pos = v3.add(pos, v3.scale(up, -0.008));
+        k = 0.95;
       } else if (type === 'd12') {
-        k = 0.82;
+        k = 0.92;
       } else if (type === 'd6') {
         k = 1.02;
       }

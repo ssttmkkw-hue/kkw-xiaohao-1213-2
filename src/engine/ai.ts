@@ -54,9 +54,15 @@ interface AI {
   /** tiles that will hurt at the start of a hostile turn (tremor) or chill (frost) */
   hazard: Float32Array;
   posMemo: Map<number, number>;
+  /** ids of foes that fight in melee */
+  melee: Set<Id>;
   player?: UnitState;
   guardPoint?: Vec2;
   frail?: UnitState;
+  /** boss only: the hero most likely to put out the next pylon (set once the first one has gone dark) */
+  wardThreat?: Id;
+  /** set for the party's best pylon-breaker: walking distance to the nearest tile beside a burning pylon */
+  pylonMap?: PathMap;
 }
 
 const truthy = (v: unknown): boolean => v !== undefined && v !== false && v !== 0 && v !== '';
@@ -130,11 +136,49 @@ function build(content: ContentDB, state: GameState, unit: UnitState): AI {
   }
   const ai: AI = {
     content, state, g, unit, def, role: def.ai, hero: unit.team === 'heroes', foes, allies, team: [...allies, unit], spots, here,
-    nearFoe: dijkstraMulti(g, foes.map((f) => idx(g, f.pos.x, f.pos.y))), hazard, posMemo: new Map(),
+    nearFoe: dijkstraMulti(g, foes.map((f) => idx(g, f.pos.x, f.pos.y))), hazard, posMemo: new Map(), melee: new Set(),
   };
+  for (const f of foes) {
+    if (unitDef(content, f).abilities.some((id) => content.abilities[id]?.targeting === 'enemy' && content.abilities[id].range <= 1)) ai.melee.add(f.id);
+  }
+  if (ai.role === 'boss' && hasPassive(content, unit, 'runicWard')) {
+    // once a pylon has gone dark the keeper knows what the intruders are doing, and hunts whoever is nearest the next one
+    const pylons = g.board.objects.filter((o) => o.kind === 'pylon');
+    const lit = pylons.filter((o) => objectState(state, o.id, state.boardId) === 'active');
+    if (lit.length && lit.length < pylons.length) {
+      let bestD = INF;
+      for (const f of foes) {
+        for (const o of lit) {
+          const d = cheb(f.pos, o.pos);
+          if (d < bestD) { bestD = d; ai.wardThreat = f.id; }
+        }
+      }
+    }
+  }
   if (ai.hero) {
     const pl = state.units[state.playerHeroId];
     if (pl && !pl.downed) ai.player = pl;
+    // whoever is best at unbinding pylons makes that their job for the fight
+    if (pylonsMatter(ai)) {
+      let breaker: UnitState | undefined, bestChance = 0.5;
+      for (const h of ai.team) {
+        if (h.downed || h.order === 'defend' || h.order === 'stayBack') continue;
+        if (unit.controller === 'ai' && h.controller !== 'ai') continue;   // companions do not volunteer the player
+        const ch = pylonChance(ai, h);
+        if (ch > bestChance || (ch === bestChance && breaker && state.party.indexOf(h.id) < state.party.indexOf(breaker.id))) { bestChance = ch; breaker = h; }
+      }
+      if (breaker && breaker.id === unit.id) {
+        const starts: number[] = [];
+        for (const o of g.board.objects) {
+          if (o.kind !== 'pylon' || objectState(state, o.id, state.boardId) !== 'active') continue;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const x = o.pos.x + dx, y = o.pos.y + dy;
+            if (inBounds(g, x, y) && g.walk[idx(g, x, y)]) starts.push(idx(g, x, y));
+          }
+        }
+        if (starts.length) ai.pylonMap = dijkstraMulti(g, starts);
+      }
+    }
     // the knight bodyguards whoever is frailest
     let frail: UnitState | undefined;
     for (const a of allies) if (!frail || a.hp + a.stats.armor < frail.hp + frail.stats.armor) frail = a;
@@ -158,7 +202,7 @@ function build(content: ContentDB, state: GameState, unit: UnitState): AI {
       const walk = d >= INF ? 60 + cheb(unit.pos, f.pos) : d;
       let s = walk;
       if (ai.role === 'skirmisher') s = walk * 0.8 + (10 + effStats(f).armor) + f.hp * 0.3;
-      if (ai.role === 'boss') s = walk - (nearActivePylon(ai, f.pos) ? 3 : 0) - (1 - f.hp / f.stats.maxHp) * 2;
+      if (ai.role === 'boss') s = walk - (f.id === ai.wardThreat || nearActivePylon(ai, f.pos) ? 8 : 0) - (1 - f.hp / f.stats.maxHp) * 2;
       if (s < bestScore) { bestScore = s; best = f; }
     }
     if (best) {
@@ -167,6 +211,24 @@ function build(content: ContentDB, state: GameState, unit: UnitState): AI {
     }
   }
   return ai;
+}
+
+/** the party knows the unbinding and something on the board is still warded by pylons */
+function pylonsMatter(ai: AI): boolean {
+  return truthy(ai.state.flags.knowsPylons) && ai.foes.some((f) => hasPassive(ai.content, f, 'runicWard'));
+}
+
+/** best success chance this hero has on any burning pylon */
+function pylonChance(ai: AI, h: UnitState): number {
+  let best = 0;
+  for (const obj of ai.g.board.objects) {
+    if (obj.kind !== 'pylon' || objectState(ai.state, obj.id, ai.state.boardId) !== 'active') continue;
+    for (const inter of availableInteractions(ai.content, ai.state, ai.g, obj)) {
+      if (inter.check) best = Math.max(best, checkChance(checkModifierOf(ai.content, h, inter.check.stat), inter.check.dc));
+    }
+    break;
+  }
+  return best;
 }
 
 function nearActivePylon(ai: AI, p: Vec2): boolean {
@@ -191,6 +253,12 @@ function posScore(ai: AI, sp: Spot): number {
   let dF = 99;
   for (const f of foes) dF = Math.min(dF, cheb(sp, f.pos));
   const walkNear = ai.nearFoe.dist[sp.i] >= INF ? 40 : ai.nearFoe.dist[sp.i];
+  // how many melee foes could be on top of this tile after their next move (ranged heroes care)
+  const threats = (): number => {
+    let n = 0;
+    for (const f of foes) if (ai.melee.has(f.id) && cheb(sp, f.pos) <= effStats(f).move + 1) n++;
+    return n;
+  };
   const approach = (): number => {
     if (!ai.prey || !ai.preyMap) return 0;
     const d = ai.preyMap.dist[sp.i];
@@ -219,6 +287,7 @@ function posScore(ai: AI, sp: Spot): number {
       break;
     case 'mage': {
       if (dF < 3) s -= 4 * (3 - dF);
+      s -= 1.6 * threats();
       if (seesFoeWithin(ai, sp, 6)) s += 2; else s -= 0.5 * Math.max(0, walkNear - 5);
       let dA = 99;
       for (const a of ai.allies) dA = Math.min(dA, cheb(sp, a.pos));
@@ -227,6 +296,7 @@ function posScore(ai: AI, sp: Spot): number {
     }
     case 'ranger': {
       if (dF < 3) s -= 3 * (3 - dF);
+      s -= 1.2 * threats();
       if (seesFoeWithin(ai, sp, 7)) s += 2; else s -= 0.5 * Math.max(0, walkNear - 6);
       const e = g.elev[sp.i];
       if (foes.some((f) => g.elev[idx(g, f.pos.x, f.pos.y)] < e && cheb(sp, f.pos) <= 7)) s += 2;   // high ground
@@ -234,12 +304,17 @@ function posScore(ai: AI, sp: Spot): number {
     }
     case 'cleric': {
       if (dF < 2) s -= 3 * (2 - dF);
+      s -= 1.2 * threats();
       let near = 0;
       for (const a of ai.allies) if (cheb(sp, a.pos) <= 5 && lineOfSight(g, sp.x, sp.y, a.pos.x, a.pos.y)) near++;
       s += 0.6 * near;
       if (seesFoeWithin(ai, sp, 5)) s += 1; else s -= 0.4 * Math.max(0, walkNear - 5);
       break;
     }
+  }
+  if (ai.pylonMap) {
+    const d = ai.pylonMap.dist[sp.i];
+    s -= 0.9 * (d >= INF ? 30 : d);
   }
   if (ai.hero) {
     const pl = ai.player;
@@ -288,7 +363,7 @@ function prio(ai: AI, t: UnitState): number {
     if (unit.order === 'defend' && ai.player && cheb(t.pos, ai.player.pos) <= 2) w *= 1.6;
   } else {
     if (ai.role === 'skirmisher' || ai.role === 'caster') w += Math.max(0, 16 - (10 + effStats(t).armor)) * 0.08;
-    if (ai.role === 'boss' && nearActivePylon(ai, t.pos)) w *= 1.5;
+    if (ai.role === 'boss' && (t.id === ai.wardThreat || nearActivePylon(ai, t.pos))) w *= 1.8;   // it defends its threads
   }
   return w;
 }
@@ -552,10 +627,11 @@ function scoreSelf(ai: AI, ab: AbilityDef, out: Option[]): void {
   }
   for (const e of ab.effects) {
     if (e.type === 'telegraph') {
-      if (dF <= 6) push(ai, out, ai.here, 9, ab.apCost, action);
+      // the boss's signature: always, as soon as it is off cooldown and heroes are near
+      if (dF <= 6) push(ai, out, ai.here, 40, ab.apCost, action);
     } else if (e.type === 'status' && e.to === 'self' && !hasStatus(unit, e.status)) {
       if (e.status === 'shielded') {
-        if (unit.hp < unit.stats.maxHp * 0.6) push(ai, out, ai.here, 8, ab.apCost, action);
+        if (unit.hp < unit.stats.maxHp * 0.6) push(ai, out, ai.here, 25, ab.apCost, action);
       } else if (e.status === 'guarding') {
         if (ai.role === 'knight') {
           // stand next to threatened allies and take their blows
@@ -580,8 +656,7 @@ function scoreSelf(ai: AI, ab: AbilityDef, out: Option[]): void {
 // ───────────────────────────── heroes: pylons & items ─────────────────────────────
 function pylonOptions(ai: AI, out: Option[]): void {
   const { content, state, g, unit } = ai;
-  if (!truthy(state.flags.knowsPylons)) return;
-  if (!ai.foes.some((f) => hasPassive(content, f, 'runicWard'))) return;
+  if (!pylonsMatter(ai)) return;
   for (const obj of g.board.objects) {
     if (obj.kind !== 'pylon' || objectState(state, obj.id, state.boardId) !== 'active') continue;
     let best: { id: Id; chance: number; ap: number } | undefined;
@@ -613,9 +688,10 @@ function itemOptions(ai: AI, out: Option[]): void {
     if (t.team !== unit.team) continue;
     const ratio = t.hp / t.stats.maxHp;
     let v = 0;
+    // companions only dip into the shared satchel when ordered to ("Heal first")
+    if (unit.order !== 'healFirst') continue;
     if (t.downed) v = 13;                                          // get them back up
-    else if (t.id === unit.id && ratio < 0.3) v = 9;               // emergency swig
-    else if (unit.order === 'healFirst' && ratio < 0.4) v = 10;
+    else if (ratio < 0.4) v = 10;
     if (v <= 0) continue;
     const item = healers.find((it) => !t.downed || it.use!.effects.some((e) => e.type === 'heal' && e.revive));
     if (!item) continue;

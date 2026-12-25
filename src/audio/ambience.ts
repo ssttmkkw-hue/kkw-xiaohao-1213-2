@@ -133,14 +133,15 @@ function brook(level: number, bright: number, pan: number): Factory {
 /** Hearth / campfire: a low roar that breathes, a flutter of flame, and Poisson crackles with rare pops. */
 function hearth(level: number, o: { lp?: number; pan?: number } = {}): Factory {
   return (k, d, t0) => {
-    const roar = k.noiseSrc('b');
-    const rl = bq(k, 'lowpass', 320, 0.5);
-    const rg = gn(k, level * 0.5);
+    const roar = k.noiseSrc('p');
+    const rh = bq(k, 'highpass', 70, 0.5);
+    const rl = bq(k, 'lowpass', 480, 0.5);
+    const rg = gn(k, level * 0.09);
     const fl = k.noiseSrc('p');
     const fb = bq(k, 'bandpass', 1100, 0.7);
-    const fg = gn(k, level * 0.1);
+    const fg = gn(k, level * 0.07);
     const out = gn(k, 1);
-    roar.connect(rl); rl.connect(rg); rg.connect(out);
+    roar.connect(rh); rh.connect(rl); rl.connect(rg); rg.connect(out);
     fl.connect(fb); fb.connect(fg); fg.connect(out);
     let tail: AudioNode = out;
     if (o.lp) {
@@ -160,15 +161,15 @@ function hearth(level: number, o: { lp?: number; pan?: number } = {}): Factory {
     k.startNoise(roar, t0);
     k.startNoise(fl, t0);
     const breathe = ticker(t0, (t) => {
-      rg.gain.setTargetAtTime(level * 0.5 * k.r(0.6, 1.2), t, 0.2);
-      fg.gain.setTargetAtTime(level * 0.1 * k.r(0.3, 1.6), t, 0.08);
+      rg.gain.setTargetAtTime(level * 0.09 * k.r(0.6, 1.2), t, 0.2);
+      fg.gain.setTargetAtTime(level * 0.07 * k.r(0.3, 1.6), t, 0.08);
       fb.frequency.setTargetAtTime(k.r(800, 1500), t, 0.1);
       return k.r(0.15, 0.5);
     }, [roar, fl]);
     const crackle = ticker(t0 + 0.05, (t) => {
       k.spawn({ dry: out, wet: d.wet }, t, { gain: level }, (v) => {
         const u = v.r();
-        v.nz(0, { g: 0.5 * u * u + 0.03, a: 0.0004, d: v.r(0.004, 0.02), f: v.r(1200, 5200), q: v.r(1, 3), pan: v.r(-0.5, 0.5) });
+        v.nz(0, { g: 0.7 * u * u + 0.06, a: 0.0004, d: v.r(0.004, 0.02), f: v.r(1200, 5200), q: v.r(1, 3), pan: v.r(-0.5, 0.5) });
         if (v.r() < 0.07) v.knock(0, { m: 'wood', f: v.r(250, 700), g: 0.35, d: 0.03 });
       });
       return -Math.log(1 - k.rand() * 0.999) * 0.17 + 0.02;
@@ -180,8 +181,8 @@ function hearth(level: number, o: { lp?: number; pan?: number } = {}): Factory {
 /** The faint hush of a quiet room. */
 function roomTone(level: number): Factory {
   return (k, d, t0) => {
-    const a = k.noiseSrc('b');
-    const al = bq(k, 'lowpass', 170, 0.5);
+    const a = k.noiseSrc('p');
+    const al = bq(k, 'lowpass', 240, 0.5);
     const ag = gn(k, level);
     const b = k.noiseSrc('p');
     const bb = bq(k, 'bandpass', 320, 0.6);
@@ -281,7 +282,7 @@ function drone(level: number): Factory {
     w.connect(d.wet);
     const parts: Array<{ g: GainNode; base: number }> = [];
     const defs: Array<[number, number, OscillatorType, number, number]> = [
-      [38, -4, 'triangle', 0.5, -0.3], [38, 5, 'triangle', 0.45, 0.3], [45, 3, 'sine', 0.3, -0.5], [50, -7, 'sine', 0.2, 0.5], [57, 4, 'sine', 0.08, 0],
+      [38, -4, 'triangle', 0.5, -0.3], [38, 5, 'triangle', 0.45, 0.3], [45, 3, 'sine', 0.3, -0.5], [50, -7, 'sine', 0.22, 0.5], [57, 4, 'sine', 0.14, 0.2], [62, -5, 'sine', 0.06, -0.2],
     ];
     for (const [m, det, type, base, pan] of defs) {
       const o = k.ctx.createOscillator();
@@ -516,31 +517,31 @@ interface PresetDef {
 }
 
 const DUSK: Factory[] = [
-  crickets(0.55, 3),
-  wind(0.3, 420),
-  brook(0.2, 2600, 0.4),
+  crickets(0.4, 3),
+  wind(0.15, 420),
+  brook(0.16, 2600, 0.4),
   hearth(0.3, { lp: 1900, pan: -0.45 }),
-  events(0.5, [CALLS.dove, CALLS.robin], [9, 20], [4, 12]),
-  events(0.5, [CALLS.owl], [25, 50], [10, 22], { wet: 0.5 }),
+  events(0.65, [CALLS.dove, CALLS.robin], [9, 20], [4, 12]),
+  events(0.6, [CALLS.owl], [25, 50], [10, 22], { wet: 0.5 }),
 ];
 
 const CRYPT: Factory[] = [
-  drone(0.6),
-  air(0.3),
-  events(0.5, [drip], [1.2, 5], [0.5, 2.5], { wet: 1.2 }),
-  events(0.6, [stoneSettle], [16, 38], [5, 15], { wet: 1 }),
+  drone(0.1),
+  air(0.16),
+  events(0.5, [drip], [1.2, 5], [0.5, 2.5], { wet: 1.4 }),
+  events(0.9, [stoneSettle], [16, 38], [5, 15], { wet: 1 }),
 ];
 
 export const AMBIENCE: Record<Exclude<AmbiencePreset, 'none'>, PresetDef> = {
-  title: { space: 'open', gain: 1, layers: [hearth(0.9), roomTone(0.5)] },
+  title: { space: 'open', gain: 1.5, layers: [hearth(0.9), roomTone(0.06)] },
   village_day: {
     space: 'open', gain: 1,
     layers: [
-      wind(0.45, 500),
-      brook(0.22, 2800, 0.4),
-      events(0.5, [CALLS.tit, CALLS.warble, CALLS.robin], [2.5, 7], [0.8, 3], { reply: 0.25 }),
-      events(0.3, [distantBell], [25, 50], [6, 14], { wet: 0.9, lp: 1800 }),
-      events(0.22, [distantHammer], [25, 50], [12, 25], { wet: 0.7, lp: 2400 }),
+      wind(0.18, 500),
+      brook(0.16, 2800, 0.4),
+      events(0.9, [CALLS.tit, CALLS.warble, CALLS.robin], [2.5, 7], [0.8, 3], { reply: 0.25 }),
+      events(0.2, [distantBell], [25, 50], [6, 14], { wet: 0.9, lp: 1800 }),
+      events(0.35, [distantHammer], [25, 50], [12, 25], { wet: 0.7, lp: 2400 }),
     ],
   },
   village_dusk: { space: 'open', gain: 1, layers: DUSK },
@@ -548,26 +549,29 @@ export const AMBIENCE: Record<Exclude<AmbiencePreset, 'none'>, PresetDef> = {
     space: 'open', gain: 1,
     layers: [
       ...DUSK,
-      murmur(0.5, 4),
-      events(0.22, [festChime], [3, 9], [1, 4], { wet: 0.4 }),
-      events(0.2, [clink], [4, 11], [2, 6], { wet: 0.2 }),
+      murmur(0.6, 4),
+      events(0.4, [festChime], [3, 9], [1, 4], { wet: 0.4 }),
+      events(0.6, [clink], [4, 11], [2, 6], { wet: 0.2 }),
     ],
   },
   forest: {
     space: 'open', gain: 1,
     layers: [
-      wind(0.4, 5200, { hp: 2500, q: 0.5, lo: 0.15, gust: [1.2, 3.5] }),
-      wind(0.3, 380),
-      brook(0.3, 4500, -0.35),
-      events(0.45, [CALLS.robin, CALLS.dove, CALLS.cuckoo, CALLS.warble], [5, 13], [1.5, 5], { wet: 0.45 }),
-      events(0.4, [woodKnock], [14, 30], [6, 16], { wet: 0.5 }),
-      events(0.45, [CALLS.owl], [30, 60], [10, 24], { wet: 0.6 }),
-      events(0.07, [shimmer], [7, 15], [2, 6], { wet: 0.6, panW: 0.3 }),
+      wind(0.12, 3800, { hp: 2000, q: 0.5, lo: 0.15, gust: [1.2, 3.5] }),
+      wind(0.15, 380),
+      brook(0.19, 4500, -0.35),
+      events(0.8, [CALLS.robin, CALLS.dove, CALLS.cuckoo, CALLS.warble], [5, 13], [1.5, 5], { wet: 0.45 }),
+      events(0.6, [woodKnock], [14, 30], [6, 16], { wet: 0.6 }),
+      events(0.5, [CALLS.owl], [30, 60], [10, 24], { wet: 0.6 }),
+      events(0.14, [shimmer], [7, 15], [2, 6], { wet: 0.6, panW: 0.3 }),
     ],
   },
   crypt: { space: 'crypt', gain: 1, layers: CRYPT },
-  crypt_boss: { space: 'crypt', gain: 1, layers: [...CRYPT, runePulse(0.45)] },
+  crypt_boss: { space: 'crypt', gain: 1, layers: [...CRYPT, runePulse(0.12)] },
 };
+
+/** Dev hook: render a single layer of a preset (index into its layer list) to balance it in isolation. */
+export const ambienceDebug: { solo: number | null } = { solo: null };
 
 /** A running preset: owns its fade gains and its layers. */
 export class AmbienceGroup {
@@ -594,7 +598,7 @@ export class AmbienceGroup {
     this.dry.connect(busDry);
     this.wet.connect(busWet);
     const d: Dest = { dry: this.dry, wet: this.wet };
-    this.layers = def.layers.map((f) => f(k, d, t0));
+    this.layers = def.layers.filter((_, i) => ambienceDebug.solo === null || ambienceDebug.solo === i).map((f) => f(k, d, t0));
   }
 
   schedule(from: number, to: number): void {

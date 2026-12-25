@@ -22,11 +22,11 @@ export const TRAY_INNER_WIDTH = 5.0;
 export const TRAY_INNER_DEPTH = 3.4;
 export const TRAY_CORNER_CUT = 0.55;
 const FLOOR_Y = 0.14;
-const WALL_ARC_Y = 0.36; // where the cushion starts to round over (above the felt)
+const WALL_ARC_Y = 0.47; // where the cushion starts to round over (above the felt)
 const CUSHION_R = 0.085;
 const LEATHER_T = CUSHION_R * 2;
 const WOOD_W = 0.25;
-const WOOD_TOP = FLOOR_Y + 0.33;
+const WOOD_TOP = FLOOR_Y + 0.44;
 
 // ───────────────────────────── canvas helpers ─────────────────────────────
 
@@ -104,17 +104,17 @@ function makeWalnut(): { mat: THREE.MeshPhysicalMaterial; textures: THREE.Textur
   const [rc, rctx] = canvas(W, H);
   const rimg = rctx.createImageData(W, H);
   const n = valueNoise(77);
-  const dark = [38, 21, 12], mid = [84, 50, 27], light = [128, 80, 44];
+  const dark = [30, 16, 9], mid = [62, 35, 19], light = [92, 55, 30];
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const u = x / W, v = y / H;
       // long wavy growth bands along u, with a few cathedral swirls
       const warp = n(u * 3, v * 4, 3, 4) * 2 + n(u * 6, v * 9, 6, 9) * 0.6;
-      const band = Math.sin((v * 13 + warp * 2.4) * Math.PI * 2) * 0.5 + 0.5;
+      const band = Math.sin((v * 17 + warp * 1.7) * Math.PI * 2) * 0.5 + 0.5;
       const fine = n(u * 48, v * 160, 48, 160);
       const streak = n(u * 10, v * 260, 10, 260);
       const blotch = n(u * 2, v * 3, 2, 3);
-      let t = band * 0.55 + fine * 0.18 + blotch * 0.3;
+      let t = band * 0.34 + fine * 0.26 + blotch * 0.42;
       t = Math.min(1, Math.max(0, t));
       const pore = streak > 0.7 ? (streak - 0.7) / 0.3 : 0;
       const o = (y * W + x) * 4;
@@ -138,7 +138,7 @@ function makeWalnut(): { mat: THREE.MeshPhysicalMaterial; textures: THREE.Textur
   const mat = new THREE.MeshPhysicalMaterial({
     map, normalMap, roughnessMap, roughness: 0.78, metalness: 0,
     normalScale: new THREE.Vector2(0.55, 0.55),
-    clearcoat: 0.55, clearcoatRoughness: 0.32, vertexColors: true,
+    clearcoat: 0.22, clearcoatRoughness: 0.45, specularIntensity: 0.6, vertexColors: true,
   });
   mat.name = 'tray-walnut';
   return { mat, textures: [map, normalMap, roughnessMap] };
@@ -151,7 +151,7 @@ function makeLeather(profileLength: number, stitchV: number[]): { mat: THREE.Mes
   const img = ctx.createImageData(W, H);
   const height = new Float32Array(W * H);
   const n = valueNoise(311);
-  const base = [104, 58, 28], shade = [62, 31, 14], hi = [140, 86, 44];
+  const base = [74, 34, 17], shade = [38, 16, 8], hi = [108, 56, 28];
   // pebble grain: cellular bumps from two offset noise lattices
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
@@ -228,7 +228,7 @@ function makeFelt(outline: [number, number][]): { mat: THREE.MeshPhysicalMateria
   const img = ctx.createImageData(W, H);
   const n = valueNoise(5);
   const rnd = lcg(99);
-  const base = [31, 59, 51];
+  const base = [22, 46, 39];
   const toPx = (p: [number, number]): [number, number] => [(p[0] / TRAY_INNER_WIDTH + 0.5) * W, (p[1] / TRAY_INNER_DEPTH + 0.5) * H];
   const pts = outline.map(toPx);
   const distToWall = (x: number, y: number): number => {
@@ -279,7 +279,7 @@ function makeFelt(outline: [number, number][]): { mat: THREE.MeshPhysicalMateria
   const mat = new THREE.MeshPhysicalMaterial({
     map, normalMap, roughness: 1, metalness: 0,
     normalScale: new THREE.Vector2(0.5, 0.5),
-    sheen: 1, sheenColor: new THREE.Color(0x4a8c72), sheenRoughness: 0.85,
+    sheen: 0.55, sheenColor: new THREE.Color(0x3f7a66), sheenRoughness: 0.9,
     specularIntensity: 0.15,
   });
   mat.name = 'tray-felt';
@@ -446,7 +446,7 @@ export function createDiceTray(): DiceTrayInfo {
     { o: 0.009, y: FLOOR_Y + 0.03 },
     { o: 0.003, y: FLOOR_Y + 0.12 },
     { o: 0.0, y: FLOOR_Y + 0.22 },
-    { o: 0.0, y: FLOOR_Y + 0.3 },
+    { o: 0.0, y: FLOOR_Y + 0.38 },
     ...arc(CUSHION_R, yArc, CUSHION_R, Math.PI, 0, 12).map((p) => ({ o: p.o, y: p.y })),
     { o: LEATHER_T, y: WOOD_TOP + 0.03 },
     { o: LEATHER_T + 0.004, y: WOOD_TOP - 0.01 },

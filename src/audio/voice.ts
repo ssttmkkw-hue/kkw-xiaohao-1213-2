@@ -4,7 +4,7 @@
  * formants, punctuation makes pauses, "?" lifts the ending, CAPITALS lean in), so the same line always
  * sounds the same and a long line takes longer to say.
  */
-import { Kit, V, hz, clamp, type Dest } from './kit';
+import { Kit, V, hz, clamp, type Dest, type Spawned } from './kit';
 
 interface SpeakerDef {
   kind: 'vox' | 'chime' | 'harp';
@@ -32,19 +32,19 @@ interface SpeakerDef {
 }
 
 const SPEAKERS: Record<string, SpeakerDef> = {
-  knight: { kind: 'vox', f0: 108, range: 2, rate: 6.4, dur: 0.095, g: 0.5, form: 0.9, q: 5, lp: 2600, wet: 0.08, fall: 0.94 },
-  mage: { kind: 'vox', f0: 238, range: 5, rate: 9.6, dur: 0.058, g: 0.42, form: 1.15, q: 5, lp: 4200, wet: 0.1, fall: 1.04 },
-  ranger: { kind: 'vox', f0: 186, range: 3, rate: 7.6, dur: 0.08, g: 0.45, form: 1.05, q: 5, lp: 3400, wet: 0.08, lilt: 2.6, fall: 0.97 },
-  cleric: { kind: 'vox', f0: 206, range: 2.5, rate: 6.4, dur: 0.105, g: 0.42, form: 1.08, q: 4, lp: 2300, wet: 0.14, att: 0.025, fall: 0.97 },
-  maren: { kind: 'vox', f0: 172, range: 2.5, rate: 5.4, dur: 0.11, g: 0.4, form: 1.06, q: 4, lp: 2200, wet: 0.12, att: 0.025, vib: 28, fall: 0.95 },
-  bram: { kind: 'vox', f0: 94, range: 3, rate: 7.0, dur: 0.09, g: 0.52, form: 0.84, q: 5, lp: 2500, wet: 0.08, bounce: 1.8, fall: 0.96 },
-  hilda: { kind: 'vox', f0: 150, range: 1.8, rate: 6.8, dur: 0.085, g: 0.46, form: 0.95, q: 6, lp: 2800, wet: 0.06, jit: 46, jitDepth: 55, fall: 0.92 },
-  odile: { kind: 'vox', f0: 196, range: 1.4, rate: 7.4, dur: 0.05, g: 0.42, form: 1.1, q: 7, lp: 3000, wet: 0.04, fall: 0.98 },
-  pip: { kind: 'vox', f0: 385, range: 7, rate: 11, dur: 0.045, g: 0.36, form: 1.32, q: 5, lp: 5000, wet: 0.08, fall: 1.06 },
-  goblin_chief: { kind: 'vox', f0: 142, range: 5, rate: 8.2, dur: 0.075, g: 0.44, form: 1.22, q: 9, lp: 3600, wet: 0.08, jit: 62, jitDepth: 75, fall: 0.9 },
-  sentinel: { kind: 'vox', f0: 52, range: 1, rate: 3.0, dur: 0.24, g: 0.6, form: 0.52, q: 4, lp: 1400, wet: 0.5, att: 0.04, jit: 15, jitDepth: 35, fall: 0.93, stone: true },
-  f_spirit: { kind: 'chime', f0: hz(86), range: 0, rate: 7, dur: 0.35, g: 0.14, form: 1, q: 1, lp: 9000, wet: 0.45 },
-  narrator: { kind: 'harp', f0: hz(62), range: 0, rate: 1, dur: 1, g: 0.3, form: 1, q: 1, lp: 6000, wet: 0.3 },
+  knight: { kind: 'vox', f0: 108, range: 2, rate: 6.4, dur: 0.095, g: 0.494, form: 0.9, q: 5, lp: 2600, wet: 0.08, fall: 0.94 },
+  mage: { kind: 'vox', f0: 238, range: 5, rate: 9.6, dur: 0.058, g: 0.383, form: 1.15, q: 5, lp: 4200, wet: 0.1, fall: 1.04 },
+  ranger: { kind: 'vox', f0: 186, range: 3, rate: 7.6, dur: 0.08, g: 0.445, form: 1.05, q: 5, lp: 3400, wet: 0.08, lilt: 2.6, fall: 0.97 },
+  cleric: { kind: 'vox', f0: 206, range: 2.5, rate: 6.4, dur: 0.105, g: 0.362, form: 1.08, q: 4, lp: 2300, wet: 0.14, att: 0.025, fall: 0.97 },
+  maren: { kind: 'vox', f0: 172, range: 2.5, rate: 5.4, dur: 0.11, g: 0.325, form: 1.06, q: 4, lp: 2200, wet: 0.12, att: 0.025, vib: 28, fall: 0.95 },
+  bram: { kind: 'vox', f0: 94, range: 3, rate: 7.0, dur: 0.09, g: 0.474, form: 0.84, q: 5, lp: 2500, wet: 0.08, bounce: 1.8, fall: 0.96 },
+  hilda: { kind: 'vox', f0: 150, range: 1.8, rate: 6.8, dur: 0.085, g: 0.357, form: 0.95, q: 6, lp: 2800, wet: 0.06, jit: 46, jitDepth: 55, fall: 0.92 },
+  odile: { kind: 'vox', f0: 196, range: 1.4, rate: 7.4, dur: 0.05, g: 0.567, form: 1.1, q: 7, lp: 3000, wet: 0.04, fall: 0.98 },
+  pip: { kind: 'vox', f0: 385, range: 7, rate: 11, dur: 0.045, g: 0.214, form: 1.32, q: 5, lp: 5000, wet: 0.08, fall: 1.06 },
+  goblin_chief: { kind: 'vox', f0: 142, range: 5, rate: 8.2, dur: 0.075, g: 0.697, form: 1.22, q: 9, lp: 3600, wet: 0.08, jit: 62, jitDepth: 75, fall: 0.9 },
+  sentinel: { kind: 'vox', f0: 52, range: 1, rate: 3.0, dur: 0.24, g: 0.505, form: 0.52, q: 4, lp: 1400, wet: 0.5, att: 0.04, jit: 15, jitDepth: 35, fall: 0.93, stone: true },
+  f_spirit: { kind: 'chime', f0: hz(86), range: 0, rate: 7, dur: 0.35, g: 0.098, form: 1, q: 1, lp: 9000, wet: 0.45 },
+  narrator: { kind: 'harp', f0: hz(62), range: 0, rate: 1, dur: 1, g: 0.129, form: 1, q: 1, lp: 6000, wet: 0.3 },
 };
 
 export const SPEAKER_NAMES = Object.keys(SPEAKERS);
@@ -122,13 +122,13 @@ function fallbackSpeaker(name: string): SpeakerDef {
   const h = hash(name);
   const u = (h % 1000) / 1000;
   const w = ((h >>> 10) % 1000) / 1000;
-  return { kind: 'vox', f0: 110 + u * 170, range: 2 + w * 3, rate: 6 + w * 3, dur: 0.08, g: 0.44, form: 0.9 + u * 0.3, q: 5, lp: 3000, wet: 0.08, fall: 0.95 };
+  return { kind: 'vox', f0: 110 + u * 170, range: 2 + w * 3, rate: 6 + w * 3, dur: 0.08, g: 0.31, form: 0.9 + u * 0.3, q: 5, lp: 3000, wet: 0.08, fall: 0.95 };
 }
 
 /**
  * Speak a line. Returns the utterance's output gain (so it can be cut short) and its end time.
  */
-export function speak(k: Kit, dest: Dest, t: number, speaker: string, text: string): { out: GainNode; end: number } {
+export function speak(k: Kit, dest: Dest, t: number, speaker: string, text: string): Spawned {
   const sp = SPEAKERS[speaker] ?? fallbackSpeaker(speaker);
   const lp = k.ctx.createBiquadFilter();
   lp.type = 'lowpass';
@@ -145,7 +145,9 @@ export function speak(k: Kit, dest: Dest, t: number, speaker: string, text: stri
     const syl = syllabify(text, 44);
     const step = 1 / sp.rate;
     let dt = 0;
-    for (let i = 0; i < syl.length && dt < 6; i++) {
+    // "a short run": a line never chatters on for more than a few seconds (the slow Sentinel gets longer)
+    const cap = sp.stone ? 6 : 4.5;
+    for (let i = 0; i < syl.length && dt < cap; i++) {
       const s = syl[i];
       const rnd = (s.h % 2000) / 1000 - 1; // -1..1, stable per syllable
       let semi = 1.5 - 3.5 * s.pos + rnd * sp.range * 0.5 + (s.stress ? 0.8 : 0) + s.rise * 5;

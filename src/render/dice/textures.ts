@@ -379,7 +379,10 @@ function paintStyleMaps(type: DieType, style: DiceStyle, sm: StyleMaps): void {
     c.lineWidth = Math.max(1.5, cap * 0.075);
     c.globalAlpha = 0.85;
     c.strokeText(text, x, y);
-    if (bar) c.strokeRect(bar.x, bar.y, bar.w, bar.h);
+    if (bar) {
+      c.lineWidth *= 0.5;
+      c.strokeRect(bar.x, bar.y, bar.w, bar.h);
+    }
     c.globalAlpha = 1;
     c.fillStyle = def.ink;
     c.fillText(text, x, y);
@@ -399,7 +402,7 @@ function paintStyleMaps(type: DieType, style: DiceStyle, sm: StyleMaps): void {
     octx.fillRect(0, 0, w, h);
     octx.globalCompositeOperation = 'source-over';
   }
-  octx.fillStyle = `rgb(255, ${Math.round((def.inkRoughness / rmax) * 255)}, ${def.inkMetal ? 255 : 0})`;
+  octx.fillStyle = `rgb(255, ${Math.round((def.inkRoughness / rmax) * 255)}, ${Math.round(def.inkMetal * 255)})`;
   drawLabels(octx, labels, (c, text, x, y, bar) => {
     c.fillText(text, x, y);
     if (bar) c.fillRect(bar.x, bar.y, bar.w, bar.h);
@@ -555,7 +558,7 @@ export function getCrackTexture(): THREE.CanvasTexture {
     const wmul = pass === 0 ? 3.2 : 1;
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2 + rnd() * 0.5;
-      branch(128 + Math.cos(a) * 30, 128 + Math.sin(a) * 30, a, 62 + rnd() * 26, 2.2 * wmul, 2);
+      branch(128 + Math.cos(a) * 30, 128 + Math.sin(a) * 30, a, 62 + rnd() * 26, 3.4 * wmul, 2);
     }
   }
   // fade out towards the rim

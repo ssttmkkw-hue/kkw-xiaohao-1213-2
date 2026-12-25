@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createMini } from '../minis';
 import type { ObjectKind } from '../../engine/types';
 import { BoardContext, facingToRot, type ObjectFactory, type ObjectView } from './context';
 import { G, Sculpt } from '../kit/geo';
@@ -170,10 +171,30 @@ OBJECT_FACTORIES.kite = (def, ctx) => {
 };
 
 /** Instantiate every object of the board through the registry and register the views on the context. */
-export function buildObjects(ctx: BoardContext, skip: ObjectKind[] = []): void {
+// ───────────── villagers & other standing figures ─────────────
+OBJECT_FACTORIES.npc = (def, ctx) => {
+  const model = String(def.props?.model ?? 'villager');
+  let seed = 0; for (const ch of def.id) seed = (seed * 31 + ch.charCodeAt(0)) % 997;
+  const mini = createMini(model, seed / 997);
+  const o = objectOrigin(def, ctx);
+  mini.setPosition(o).face(facingToRot(def.facing), true);
+  const home = model === 'smith' ? 'work' : 'idle';
+  const view: ObjectView = {
+    id: def.id, group: mini.group, anchor: o.clone().add(new THREE.Vector3(0, mini.height, 0)), mini,
+    setState(state, animate) {
+      if (state === 'gone') { void mini.fadeTo(0, animate ? 0.8 : 0.001); return; }
+      void mini.fadeTo(1, animate ? 0.5 : 0.001);
+      mini.setBase(state === 'talk' ? 'talk' : state === 'cheer' || state === 'festival' ? 'cheer' : home, 0.3);
+    },
+    update(dt, time) { mini.update(dt, time); },
+  };
+  return view;
+};
+
+export function buildObjects(ctx: BoardContext, skip: ObjectKind[] = [], extra: Partial<Record<ObjectKind, ObjectFactory>> = {}): void {
   for (const def of ctx.def.objects) {
     if (skip.includes(def.kind)) continue;
-    const f = OBJECT_FACTORIES[def.kind];
+    const f = extra[def.kind] ?? OBJECT_FACTORIES[def.kind];
     if (!f) continue;
     const view = f(def, ctx);
     if (!view) continue;

@@ -7,7 +7,7 @@
  *                                   │                 │
  *                           open-air convolver   crypt convolver          (both impulse responses generated)
  */
-import { Kit, clamp, type Dest, type Rng } from './kit';
+import { Kit, clamp, cutVoice, type Dest, type Rng, type Spawned } from './kit';
 import { SFX, SFX_ROLES, sfxTrim, type SfxName } from './sfx';
 import { AmbienceGroup, type AmbiencePreset, type Space } from './ambience';
 import { MusicPlayer, type MusicTrack } from './music';
@@ -41,7 +41,14 @@ type Cat = 'sfx' | 'music' | 'ambience' | 'voice';
 const CATS: Cat[] = ['sfx', 'music', 'ambience', 'voice'];
 
 /** Simultaneous SFX voices before low-priority sounds are dropped or stolen. */
-export const MAX_SFX_VOICES = 28;
+export const MAX_SFX_VOICES = 24;
+/**
+ * Trigger budget (token bucket): a burst of TRIGGER_BURST sounds is always fine, sustained triggering
+ * is limited to TRIGGER_RATE per second. Story beats and big impacts (priority ≥ 3) may overdraw a little.
+ */
+const TRIGGER_BURST = 16;
+const TRIGGER_RATE = 40;
+const TRIGGER_OVERDRAFT = 6;
 /** Net gain of the compressor's built-in make-up at low level is undone by this (measured; see dev page). */
 const COMP_COMPENSATION = 0.59;
 /** How far the music dips for a full-strength duck (1 → about -4.5 dB). */
@@ -53,9 +60,7 @@ interface Bus {
   crypt: GainNode;
 }
 
-interface ActiveVoice {
-  out: GainNode;
-  end: number;
+interface ActiveVoice extends Spawned {
   prio: number;
 }
 
@@ -101,7 +106,9 @@ export class AudioGraph {
 
   private voices: ActiveVoice[] = [];
   private lastTrig: Partial<Record<SfxName, number>> = {};
-  private speaking: { out: GainNode; end: number } | null = null;
+  private speaking: Spawned | null = null;
+  private tokens = TRIGGER_BURST;
+  private tokenT = -1;
   private lastListener = [NaN, NaN, NaN, NaN, NaN, NaN];
   private dropped = 0;
   private stolen = 0;
@@ -271,6 +278,17 @@ export class AudioGraph {
     this.lastTrig[name] = t;
 
     const role = SFX_ROLES[def.role];
+    // trigger budget
+    if (t > this.tokenT) {
+      if (this.tokenT >= 0) this.tokens = Math.min(TRIGGER_BURST, this.tokens + (t - this.tokenT) * TRIGGER_RATE);
+      this.tokenT = t;
+    }
+    if (this.tokens < 1 && (role.prio < 3 || this.tokens < 1 - TRIGGER_OVERDRAFT)) {
+      this.dropped++;
+      return;
+    }
+    this.tokens -= 1;
+
     this.pruneVoices(now);
     if (this.voices.length >= MAX_SFX_VOICES) {
       let vi = 0;
@@ -283,7 +301,7 @@ export class AudioGraph {
         this.dropped++;
         return;
       }
-      victim.out.gain.setTargetAtTime(0, now, 0.012);
+      cutVoice(victim, now);
       this.voices.splice(vi, 1);
       this.stolen++;
     }
@@ -311,14 +329,14 @@ export class AudioGraph {
       gain *= 1.05; // with the centre bleed this matches the level of a non-positional sound
     }
 
-    let res: { out: GainNode; end: number };
+    let res: Spawned;
     try {
       res = this.kit.spawn(this.sfxDest, t, { gain, wet: def.rev, s, pitch, via }, def.fn);
     } catch {
       return; // never let a synthesis hiccup surface in the game loop
     }
     if (via) res.out.connect(this.bleed);
-    this.voices.push({ out: res.out, end: res.end, prio: role.prio });
+    this.voices.push({ out: res.out, end: res.end, srcs: res.srcs, prio: role.prio });
     if (def.duck) this.duck(def.duck * clamp(vol * (0.3 + 0.7 * s), 0, 1), t, Math.min(1.6, (res.end - t) * 0.6));
   }
 
@@ -409,10 +427,8 @@ export class AudioGraph {
     const sp = this.speaking;
     if (!sp) return;
     const t = at ?? this.ctx.currentTime;
-    if (sp.end > t) {
-      sp.out.gain.setTargetAtTime(0, t, 0.015);
-      // the sub-mix is already registered for reaping at its natural end; sources stop on their own
-    }
+    // fade and stop the remaining syllables (the sub-mix itself is reaped at its natural end)
+    if (sp.end > t) cutVoice(sp, t);
     this.speaking = null;
   }
 

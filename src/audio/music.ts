@@ -51,6 +51,9 @@ function eachNote(line: Line, fromBeat: number, toBeat: number, cb: (d: number, 
   }
 }
 
+/** Dev hook: mute every instrument strip but one, to balance the ensemble in isolation. */
+export const musicDebug: { solo: string | null } = { solo: null };
+
 /** The ensemble: one channel strip per instrument, all feeding the track's dry / reverb sends. */
 class Band {
   readonly nodes: AudioNode[] = [];
@@ -64,20 +67,20 @@ class Band {
   private sPerc: V;
 
   constructor(readonly k: Kit, private dest: Dest) {
-    this.sHarp = this.strip(1, 0.3, 0.15);
-    this.sLute = this.strip(1, 0.16, -0.2, { peak: [220, 3, 1.2], lp: 4200 });
-    this.sPad = this.strip(1, 0.35, 0, { lp: 950 });
-    this.sBell = this.strip(1, 0.45, 0.25);
-    this.sFlute = this.strip(1, 0.35, -0.1, { lp: 5000 });
-    this.sBrass = this.strip(1, 0.3, 0.1);
-    this.sDrum = this.strip(1, 0.1, 0);
-    this.sPerc = this.strip(1, 0.12, 0.3);
+    this.sHarp = this.strip('harp', 1, 0.3, 0.15);
+    this.sLute = this.strip('lute', 1, 0.16, -0.2, { peak: [220, 3, 1.2], lp: 4200 });
+    this.sPad = this.strip('pad', 1, 0.35, 0, { lp: 950 });
+    this.sBell = this.strip('bell', 1, 0.45, 0.25);
+    this.sFlute = this.strip('flute', 1, 0.35, -0.1, { lp: 5000 });
+    this.sBrass = this.strip('brass', 1, 0.3, 0.1);
+    this.sDrum = this.strip('drum', 1, 0.1, 0);
+    this.sPerc = this.strip('perc', 1, 0.12, 0.3);
   }
 
-  private strip(gain: number, wet: number, pan: number, o: { lp?: number; peak?: [number, number, number] } = {}): V {
+  private strip(name: string, gain: number, wet: number, pan: number, o: { lp?: number; peak?: [number, number, number] } = {}): V {
     const ctx = this.k.ctx;
     const g = ctx.createGain();
-    g.gain.value = gain;
+    g.gain.value = musicDebug.solo !== null && musicDebug.solo !== name ? 0 : gain;
     this.nodes.push(g);
     let tail: AudioNode = g;
     if (o.peak) {
@@ -112,7 +115,7 @@ class Band {
     tail.connect(w);
     w.connect(this.dest.wet);
     this.nodes.push(w);
-    return new V(this.k, g, 0);
+    return new V(this.k, g, 0, 0.8, 1, false);
   }
 
   r(a = 0, b = 1): number {
@@ -130,7 +133,7 @@ class Band {
   }
 
   harp(t: number, m: number, vel = 1): void {
-    this.sHarp.pluck(this.h(t), { f: hz(m), g: 0.42 * this.vel(vel), bright: vel > 0.6 ? 0.8 : 0.5 });
+    this.sHarp.pluck(this.h(t), { f: hz(m), g: 0.7 * this.vel(vel), bright: vel > 0.6 ? 0.8 : 0.5 });
   }
   lute(t: number, m: number, vel = 1, dur?: number): void {
     this.sLute.pluck(this.h(t), { f: hz(m), g: 0.4 * this.vel(vel), bright: vel > 0.65 ? 0.5 : 0.2, d: dur });
@@ -140,12 +143,12 @@ class Band {
     const a = Math.min(1.4, dur * 0.35);
     for (const m of notes) {
       for (const det of [-7, 6]) {
-        this.sPad.tone(t, { type: 'sawtooth', f: hz(m), det, g: 0.045 * vel, a, h: Math.max(0, dur - a), d: Math.min(3, 0.8 + dur * 0.4) });
+        this.sPad.tone(t, { type: 'sawtooth', f: hz(m), det, g: 0.028 * vel, a, h: Math.max(0, dur - a), d: Math.min(3, 0.8 + dur * 0.4) });
       }
     }
   }
   bell(t: number, m: number, vel = 1, len = 1.8): void {
-    this.sBell.fmBell(this.h(t), { f: hz(m), g: 0.2 * this.vel(vel), d: len, ratio: 3.5, idx: 1.1 });
+    this.sBell.fmBell(this.h(t), { f: hz(m), g: 0.28 * this.vel(vel), d: len, ratio: 3.5, idx: 1.1 });
   }
   /** breathy whistle / recorder */
   flute(t: number, m: number, dur: number, vel = 1): void {
@@ -158,22 +161,22 @@ class Band {
     this.sFlute.nz(tt, { c: 'p', g: g * 0.5, a: 0.03, h: h * 0.6, d: 0.15, f: f * 2, q: 3 });
   }
   brass(t: number, m: number, dur: number, vel = 1): void {
-    const g = 0.07 * vel;
+    const g = 0.11 * vel;
     for (const det of [-6, 5]) {
       this.sBrass.tone(t, { type: 'sawtooth', f: hz(m), det, g, a: 0.07, h: Math.max(0, dur - 0.1), d: 0.35, lp: 520, lp2: 1250, q: 0.8 });
     }
   }
   drum(t: number, kind: DrumKind, vel = 1): void {
-    this.sDrum.drum(this.h(t) - 0.004, { k: kind, g: 0.55 * this.vel(vel) });
+    this.sDrum.drum(this.h(t) - 0.004, { k: kind, g: 0.42 * this.vel(vel) });
   }
   shaker(t: number, vel = 1): void {
-    this.sPerc.nz(this.h(t), { g: 0.1 * this.vel(vel), a: 0.004, d: 0.045, hp: 5000, f: 8000, q: 0.7 });
+    this.sPerc.nz(this.h(t), { g: 0.5 * this.vel(vel), a: 0.004, d: 0.045, hp: 5000, f: 8000, q: 0.7 });
   }
   jingle(t: number, vel = 1): void {
     const tt = this.h(t);
-    this.sPerc.nz(tt, { g: 0.09 * vel, a: 0.002, d: 0.08, hp: 6000 });
-    this.sPerc.tone(tt, { f: this.r(6000, 6600), g: 0.012 * vel, a: 0.001, d: 0.09 });
-    this.sPerc.tone(tt, { f: this.r(7900, 8500), g: 0.008 * vel, a: 0.001, d: 0.07 });
+    this.sPerc.nz(tt, { g: 0.35 * vel, a: 0.002, d: 0.08, hp: 6000 });
+    this.sPerc.tone(tt, { f: this.r(6000, 6600), g: 0.03 * vel, a: 0.001, d: 0.09 });
+    this.sPerc.tone(tt, { f: this.r(7900, 8500), g: 0.02 * vel, a: 0.001, d: 0.07 });
   }
 }
 
@@ -212,13 +215,13 @@ const TITLE_THEME: Line = [
   ...up(LANTERN_MOTIF, 7),
   [8, 1], [6, 1], [4, 2], [2, 1], [1, 1], [0, 2],
 ];
-const TITLE_CHORDS: number[][] = [[0], [6, 0], [2], [3], [0], [6, 0], [4], [0], [0], [3], [0], [6]];
+const TITLE_CHORDS: number[][] = [[0], [-1, 0], [2], [3], [0], [-1, 0], [4], [0], [0], [3], [0], [-1]];
 
 const title: TrackDef = {
   beats: 4,
   bpm: () => 66,
   space: 'open',
-  gain: 1,
+  gain: 1.4,
   bar(b, n, t, bt) {
     const c = n % 12, cyc = Math.floor(n / 12);
     const ch = TITLE_CHORDS[c];
@@ -229,7 +232,7 @@ const title: TrackDef = {
       const steps = len * 2;
       for (let e = 0; e < steps; e++) {
         if (e % 2 === 1 && b.chance(c < 8 ? 0.25 : 0.1)) continue;
-        b.lute(t0 + (e * bt) / 2, deg(DOR, 50, r + ARP[e]), e === 0 ? 0.8 : 0.5);
+        b.lute(t0 + (e * bt) / 2, deg(DOR, 50, r + ARP[e]), e === 0 ? 0.6 : 0.38);
       }
     });
     if (c < 8) {
@@ -260,13 +263,13 @@ const VILLAGE_THEME: Line = [
   [7, 2], [6, 1], [5, 2], [4, 1],
   [2, 1], [3, 1], [1, 1], [0, 3],
 ];
-const VILLAGE_CHORDS = [0, 0, 3, 4, 0, 0, 6, 3, 0, 3, 0, 4];
+const VILLAGE_CHORDS = [0, 0, 3, 4, 0, 0, -1, 3, 0, 3, 0, 4];
 
 const village: TrackDef = {
   beats: 6,
   bpm: () => 188,
   space: 'open',
-  gain: 1,
+  gain: 1.0,
   bar(b, n, t, bt) {
     const c = n % 12, cyc = Math.floor(n / 12);
     const r = VILLAGE_CHORDS[c];
@@ -309,7 +312,7 @@ const forest: TrackDef = {
   beats: 4,
   bpm: () => 54,
   space: 'open',
-  gain: 1,
+  gain: 1.55,
   bar(b, n, t, bt) {
     const c = n % 8;
     const r = FOREST_ROOTS[Math.floor(c / 2)];
@@ -324,7 +327,7 @@ const forest: TrackDef = {
       else if (pick < 0.7) [3, 1, 0].forEach((d, i) => b.harp(t + (1 + i) * bt, deg(LYD, root, d), 0.55)); // motif tail, through the ♯4
       else [0, 2, 4, 7].forEach((d, i) => b.harp(t + (2 + i * 0.5) * bt, deg(LYD, 65, r + d), 0.45));
     }
-    if (b.chance(0.32)) b.bell(t + 2.5 * bt, deg(LYD, 77, b.chance(0.6) ? 3 : 6), 0.3, 2.4);
+    if (b.chance(0.32)) b.bell(t + 2.5 * bt, deg(LYD, 77, b.chance(0.6) ? 3 : 6), 0.5, 2.4);
   },
 };
 
@@ -334,7 +337,7 @@ const crypt: TrackDef = {
   beats: 4,
   bpm: () => 44,
   space: 'crypt',
-  gain: 1,
+  gain: 1.15,
   bar(b, n, t, bt) {
     const c = n % 8;
     b.pad(t, [38, 45], 4 * bt + 1.5, 1);
@@ -361,7 +364,7 @@ const combat: TrackDef = {
   beats: 4,
   bpm: () => 126,
   space: 'open',
-  gain: 1,
+  gain: 1.12,
   bar(b, n, t, bt) {
     const c = n % 8, cyc = Math.floor(n / 8);
     const r = COMBAT_PROG[c];
@@ -397,7 +400,7 @@ const boss: TrackDef = {
   beats: 4,
   bpm: () => 138,
   space: 'crypt',
-  gain: 1,
+  gain: 0.92,
   bar(b, n, t, bt) {
     const c = n % 8;
     const sh = c >= 6 ? 1 : 0; // ♭II tension for the last two bars of each phrase
@@ -446,7 +449,7 @@ const victory: TrackDef = {
   beats: 4,
   bpm: (n) => (n < 2 ? 112 : 63),
   space: 'open',
-  gain: 1,
+  gain: 1.1,
   bar(b, n, t, bt) {
     if (n === 0) {
       eachNote(FANFARE, 0, 4, (d, beat, l) => {
@@ -499,7 +502,7 @@ const festival: TrackDef = {
   beats: 6,
   bpm: () => 336,
   space: 'open',
-  gain: 1,
+  gain: 0.9,
   bar(b, n, t, bt) {
     const c = n % 20, cyc = Math.floor(n / 20);
     const r = JIG_CHORDS[c];

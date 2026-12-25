@@ -49,9 +49,11 @@ async function main() {
   const cam = cams[q.get('cam') ?? 'tabletop'] ?? cams.tabletop;
   const pos = vec('pos', cam.pos), look = vec('look', cam.look);
   stage.camera.fov = num('fov', 30);
-  stage.camera.position.set(...pos); stage.camera.lookAt(...look);
-  stage.post.focus = new THREE.Vector3(...pos).distanceTo(new THREE.Vector3(...look));
-  stage.post.dofAmount = num('dof', 1); stage.post.aperture = num('ap', 2.2);
+  if (!miniId || q.has('pos')) {
+    stage.camera.position.set(...pos); stage.camera.lookAt(...look);
+    stage.post.focus = new THREE.Vector3(...pos).distanceTo(new THREE.Vector3(...look));
+    stage.post.dofAmount = num('dof', 1); stage.post.aperture = num('ap', 2.2);
+  }
   const onResize = () => { stage.resize(); resizeLoopParticles(stage.renderer.domElement.height, stage.camera.fov); };
   addEventListener('resize', onResize); onResize();
   // advance simulated time so particles / animations are mid-flight in screenshots

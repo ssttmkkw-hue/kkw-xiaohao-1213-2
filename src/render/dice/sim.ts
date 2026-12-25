@@ -9,16 +9,18 @@ import { type DieShape, type DieType, type Q4, getDieShape, qFromTo, qMul, topFe
 export const SIM_DT = 1 / 120;
 /** tunables (exported so the feel can be tuned from tests / dev tools) */
 export const SIM_TUNING = {
-  gravity: 38,
+  gravity: 34,
   feltFriction: 0.26, feltRestitution: 0.54,
   // cannon bounds friction by μ·m·g regardless of the normal force, so wall friction would let dice
   // "stick" leaning against a wall: keep walls and die-die contacts (nearly) frictionless
   wallFriction: 0, wallRestitution: 0.8,
   dieFriction: 0.03, dieRestitution: 0.5,
   linearDamping: 0.01, angularDamping: 0.015,
-  speedMin: 7, speedRange: 6,
-  rollMin: 18, rollRange: 16, rollJitter: 6, spinJitter: 12,
-  startHeight: 1.25, tossUp: 2, tossUpRange: 2,
+  speedMin: 5.2, speedRange: 5.3,
+  rollMin: 20, rollRange: 16, rollJitter: 6, spinJitter: 12,
+  startHeight: 0.86, tossUp: -1.3, tossUpRange: -1.5,
+  /** how far above the rim a die's centre may be while touching the (invisible part of the) wall */
+  rimMargin: 0.12,
 };
 const MAX_TIME = 3.0;
 const MAX_STEPS = Math.ceil(MAX_TIME / SIM_DT);
@@ -34,6 +36,8 @@ export interface SimTray {
   cut: number;
   /** invisible ceiling height above the felt */
   ceiling: number;
+  /** height of the visible wall above the felt; a die that touches the invisible wall above it is rejected */
+  wallHeight: number;
 }
 
 export interface SimThrow {
@@ -196,7 +200,7 @@ function acquireBodies(sw: SimWorld, dice: readonly DieType[]): Body[] {
 // ───────────────────────────── one attempt ─────────────────────────────
 
 /** flatter dice shed energy faster: they are tossed a little livelier so every die gets a satisfying roll */
-const ENERGY: Record<DieType, number> = { d4: 1.5, d6: 1.22, d8: 1.25, d10: 1.1, d12: 0.95, d20: 1 };
+const ENERGY: Record<DieType, number> = { d4: 1.3, d6: 1.22, d8: 1.25, d10: 1.1, d12: 0.95, d20: 1 };
 
 const _prevV: number[] = [];
 const _lastImpact: number[] = [];
@@ -248,6 +252,12 @@ function insideTray(tray: SimTray, x: number, z: number, margin: number): boolea
   return Math.abs(x) + Math.abs(z) <= tray.halfW + tray.halfD - tray.cut - margin * Math.SQRT2;
 }
 
+/** distance from a tray-local point to the nearest wall plane */
+function wallDistance(tray: SimTray, x: number, z: number): number {
+  const ax = Math.abs(x), az = Math.abs(z);
+  return Math.min(tray.halfW - ax, tray.halfD - az, (tray.halfW + tray.halfD - tray.cut - ax - az) * Math.SQRT1_2);
+}
+
 /** pull a point inside the octagon (with margin) by moving it towards the centre */
 function pullInside(tray: SimTray, x: number, z: number, margin: number): [number, number] {
   let k = 1;
@@ -259,8 +269,36 @@ function runAttempt(
   sw: SimWorld, bodies: Body[], tray: SimTray, thr: SimThrow, seed: number,
   pos: Float32Array, quat: Float32Array,
   imp: { n: number; t: Float32Array; kind: Uint8Array; str: Float32Array; pos: Float32Array },
+  allowNudge: boolean,
 ): Attempt {
   const rnd = mulberry32(seed);
+  let nudges = 0;
+  // Over the time budget a cocked die is no longer a reason to start over: the tray gets a light "tap"
+  // (a small physical impulse on the dice that are not lying flat) and the same simulation carries on.
+  const nudge = (): boolean => {
+    if (!allowNudge || nudges >= 4) return false;
+    nudges++;
+    for (let i = 0; i < bodies.length; i++) {
+      const b = bodies[i];
+      if (isFlat(b)) continue;
+      // push away from the closest neighbour if it leans on one, otherwise back towards the middle
+      let ax = -b.position.x, az = -b.position.z, near = 0.62;
+      for (let j = 0; j < bodies.length; j++) {
+        if (j === i) continue;
+        const ox = b.position.x - bodies[j].position.x, oz = b.position.z - bodies[j].position.z;
+        const d = Math.hypot(ox, oz);
+        if (d < near) {
+          near = d;
+          ax = ox;
+          az = oz;
+        }
+      }
+      const l = Math.hypot(ax, az) || 1;
+      b.velocity.set((ax / l) * 1.2 + (rnd() - 0.5) * 0.8, 1.7 + rnd() * 0.6, (az / l) * 1.2 + (rnd() - 0.5) * 0.8);
+      b.angularVelocity.set((rnd() - 0.5) * 9, (rnd() - 0.5) * 5, (rnd() - 0.5) * 9);
+    }
+    return true;
+  };
   const n = bodies.length;
   let dl = Math.hypot(thr.dirX, thr.dirZ);
   let dx = thr.dirX, dz = thr.dirZ;
@@ -300,8 +338,8 @@ function runAttempt(
     const yaw = (rnd() - 0.5) * 0.4 + (n > 1 ? so * 0.7 + (rnd() - 0.5) * 0.3 : 0);
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const vx = dx * cy - dz * sy, vz = dx * sy + dz * cy;
-    const sp = speed * (0.86 + rnd() * 0.28) * (0.6 + 0.4 * e);
-    b.velocity.set(vx * sp, (T.tossUp + rnd() * T.tossUpRange) * e, vz * sp);
+    const sp = speed * (0.86 + rnd() * 0.28);
+    b.velocity.set(vx * sp, T.tossUp + rnd() * T.tossUpRange, vz * sp);
     // forward tumble (axis = up × dir) plus a random spin
     const roll = (T.rollMin + T.rollRange * power + rnd() * T.rollJitter) * e;
     b.angularVelocity.set(
@@ -328,7 +366,7 @@ function runAttempt(
 
   const world = sw.world;
   const g = T.gravity;
-  let calm = 0, stuck = 0;
+  let calm = 0, stuck = 0, creep = 0;
   let frame = 0;
   const record = () => {
     for (let i = 0; i < n; i++) {
@@ -347,6 +385,7 @@ function runAttempt(
   record();
 
   const impactThreshold = 1.5;
+  const overTop = tray.wallHeight + SIM_TUNING.rimMargin;
   const maxImp = imp.t.length;
   for (let step = 1; step <= MAX_STEPS; step++) {
     for (let i = 0; i < n; i++) {
@@ -412,22 +451,30 @@ function runAttempt(
       if (b.position.y < -0.5 || Math.abs(b.position.x) > tray.halfW + 0.5 || Math.abs(b.position.z) > tray.halfD + 0.5) {
         return { ok: false, frames: frame, landed: [], why: 'escaped' };
       }
+      // would have flown over the rim: it only stayed in because of the invisible containment wall
+      if (b.position.y > overTop && wallDistance(tray, b.position.x, b.position.z) < b.boundingRadius + 0.015) {
+        return { ok: false, frames: frame, landed: [], why: 'escaped' };
+      }
     }
     record();
     // slow is not enough (a die can come to rest leaning on a wall or on another die): it must lie flat
     calm = allStill && allFlat ? calm + 1 : 0;
     stuck = allStill && !allFlat ? stuck + 1 : 0;
     if (calm >= SETTLE_FRAMES) break;
-    if (stuck >= STUCK_FRAMES) return { ok: false, frames: frame, landed: [], why: 'cocked' };
+    if (stuck >= STUCK_FRAMES) {
+      if (!nudge()) return { ok: false, frames: frame, landed: [], why: 'cocked' };
+      stuck = 0;
+    }
     // solver jitter can keep a wedged die formally "moving": also compare poses over a longer window
     if (step % WINDOW_FRAMES === 0) {
-      let stable = true, flat = true;
+      let stable = true, creeping = true, flat = true;
       for (let i = 0; i < n; i++) {
         const b = bodies[i];
         const o = i * 7;
         const dp = Math.abs(b.position.x - _snap[o]) + Math.abs(b.position.y - _snap[o + 1]) + Math.abs(b.position.z - _snap[o + 2]);
         const dq = Math.abs(b.quaternion.x * _snap[o + 3] + b.quaternion.y * _snap[o + 4] + b.quaternion.z * _snap[o + 5] + b.quaternion.w * _snap[o + 6]);
         if (dp > 0.006 || dq < 0.99998) stable = false;
+        if (dp > 0.03 || dq < 0.9996) creeping = false;
         if (!isFlat(b)) flat = false;
         _snap[o] = b.position.x;
         _snap[o + 1] = b.position.y;
@@ -437,12 +484,16 @@ function runAttempt(
         _snap[o + 5] = b.quaternion.z;
         _snap[o + 6] = b.quaternion.w;
       }
-      if (stable && step > WINDOW_FRAMES) {
+      // "creeping": barely moving for two windows in a row without lying flat (a die slowly sliding off another)
+      creep = creeping && !flat && step > WINDOW_FRAMES ? creep + 1 : 0;
+      if (step > WINDOW_FRAMES && (stable || creep >= 2)) {
         if (flat) {
           calm = SETTLE_FRAMES;
           break;
         }
-        return { ok: false, frames: frame, landed: [], why: 'cocked' };
+        if (!nudge()) return { ok: false, frames: frame, landed: [], why: 'cocked' };
+        stuck = 0;
+        creep = 0;
       }
     }
   }
@@ -498,9 +549,10 @@ const MAX_IMPACTS = 256;
 
 /**
  * Simulate a throw until every die settles flat on the felt. Deterministic for a given input.
- * Tries up to `maxAttempts` different initial conditions (derived from the seed).
+ * Tries up to `maxAttempts` different initial conditions (derived from the seed); after `budgetMs` of work
+ * a cocked die no longer triggers a new throw but gets tapped flat inside the running simulation.
  */
-export function simulateThrow(dice: readonly DieType[], tray: SimTray, thr: SimThrow, maxAttempts = 8): SimResult {
+export function simulateThrow(dice: readonly DieType[], tray: SimTray, thr: SimThrow, maxAttempts = 10, budgetMs = 12): SimResult {
   const sw = getWorld(tray);
   const bodies = acquireBodies(sw, dice);
   const n = bodies.length;
@@ -517,10 +569,14 @@ export function simulateThrow(dice: readonly DieType[], tray: SimTray, thr: SimT
   let att: Attempt = { ok: false, frames: 0, landed: [], why: 'none' };
   let rejects = '';
   let attempts = 0;
+  const now = typeof performance !== 'undefined' ? () => performance.now() : () => 0;
+  const t0 = now();
   for (; attempts < maxAttempts; ) {
     const seed = (thr.seed + Math.imul(attempts, 0x9e3779b1)) >>> 0;
     attempts++;
-    att = runAttempt(sw, bodies, tray, thr, seed, pos, quat, imp);
+    // normally a cocked die means "throw again"; once the budget is spent (or on the last try) settle it in place
+    const overBudget = now() - t0 > budgetMs || attempts === maxAttempts;
+    att = runAttempt(sw, bodies, tray, thr, seed, pos, quat, imp, overBudget);
     if (att.ok) break;
     rejects += (rejects ? ',' : '') + att.why;
   }

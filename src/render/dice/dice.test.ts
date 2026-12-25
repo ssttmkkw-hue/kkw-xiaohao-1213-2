@@ -5,7 +5,7 @@ import {
 import { SIM_DT, type SimTray, bakeSymmetry, mulberry32, simulateThrow } from './sim';
 
 const TYPES: DieType[] = ['d4', 'd6', 'd8', 'd10', 'd12', 'd20'];
-const TRAY: SimTray = { halfW: 2.5, halfD: 1.7, cut: 0.55, ceiling: 2.6 };
+const TRAY: SimTray = { halfW: 2.5, halfD: 1.7, cut: 0.55, ceiling: 2.6, wallHeight: 0.555 };
 const ENV = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
 const ROLLS = Number(ENV.DICE_ROLLS ?? 240);
 

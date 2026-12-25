@@ -35,6 +35,14 @@ export function painted(o: PaintedOpts = {}): THREE.MeshStandardMaterial {
   const key = JSON.stringify(o);
   const hit = paintedCache.get(key);
   if (hit) return hit;
+  const m = makePainted(o, key);
+  paintedCache.set(key, m);
+  return m;
+}
+/** A private instance (own emissive / opacity) that still shares the compiled program — used per miniature. */
+export function paintedUnique(o: PaintedOpts = {}): THREE.MeshStandardMaterial { return makePainted(o, JSON.stringify(o)); }
+
+function makePainted(o: PaintedOpts, key: string): THREE.MeshStandardMaterial {
   if (!GLOBALS.uGrain.value) GLOBALS.uGrain.value = paintGrain(256);
   const m = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.8, metalness: 0,
@@ -84,7 +92,6 @@ export function painted(o: PaintedOpts = {}): THREE.MeshStandardMaterial {
         totalEmissiveRadiance += vColor.rgb * vMat.z * uGlowBoost;`);
   };
   m.customProgramCacheKey = () => 'painted:' + key;
-  paintedCache.set(key, m);
   return m;
 }
 

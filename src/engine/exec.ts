@@ -321,6 +321,7 @@ function execAbility(ctx: Ctx, unit: UnitState, use: ResolvedUse): void {
   // everything that happens *because* of the ability is played back after the ability event itself
   const saved = ctx.events;
   ctx.events = [];
+  const logMark = state.log.length ? state.log[state.log.length - 1].seq : -1;
 
   let casterPath: Vec2[] | undefined;
   if (use.casterPath) {
@@ -481,8 +482,10 @@ function execAbility(ctx: Ctx, unit: UnitState, use: ResolvedUse): void {
   emit(ctx, ev);
   for (const b of buffered) ctx.events.push(b);
 
-  // ── log ──
+  // ── log (the ability line goes before the lines its consequences produced) ──
+  const caused = state.log.splice(logMark >= 0 ? state.log.findIndex((l) => l.seq === logMark) + 1 : 0);
   logAbility(ctx, unit, ab, roll, pairs);
+  for (const l of caused) { l.seq = state.log[state.log.length - 1].seq + 1; state.log.push(l); }
 
   // ── afterwards ──
   if (healLowest > 0 && alive(ctx, unit)) {
