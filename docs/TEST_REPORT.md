@@ -28,7 +28,7 @@ run, it says so. The environment matters for reading the numbers:
 | `adventure` | a scripted player completes the whole adventure on 24 seeds without one rejected action; both endings; companion mode with each hero as the player character; the spirit decision changes the ambush; win-rate bands for the three fights |
 
 Type-check (`tsc --noEmit`, strict): **clean**. Production build (`npm run build`): **succeeds** — 1.59 MB of
-JavaScript (482 kB gzip), 108 kB CSS, fonts; `dist/` is 2.9 MB in total.
+JavaScript (484 kB gzip), 108 kB CSS, fonts; `dist/` is 2.9 MB in total.
 
 ## 2. Dice honesty — pass
 
@@ -82,7 +82,7 @@ Driven with Playwright mouse and keyboard events against `index.html` (no intern
 | Defeat | party reduced to 1 HP (test shortcut), turns ended until all four fall | **pass** — menu titled *The Party Has Fallen* with Load / Restart Encounter / Restart Adventure / Settings / How to Play / Quit; `Esc` cannot "resume" |
 | Restart Encounter | button on that menu | **pass** — state returns to the opening of the same fight |
 | Settings variants | written to the same settings store the panel uses | Physical Piece mode, high contrast + always-on grid + 130 % text: **rendered** (screenshots inspected); reduced motion: toggled without error |
-| Whole adventure with the real interface on screen | scripted director issuing the actions; real HUD, dialogue, dice and summary screens; fast-forward ×14 | **pass** — 263 actions, ending reached by destroying the Sentinel, summary page shows 93 dice, 4 criticals, 1 fumble, 42 turns, 11 / 12 checks, 268 damage, 77 healing, 3 heroes downed, 7 / 9 secrets; 0 errors |
+| Whole adventure with the real interface on screen | scripted director issuing the actions; real HUD, dialogue, dice and summary screens; fast-forward ×14 | **pass, twice** — run A: 263 actions, 93 dice, 4 criticals, 1 fumble, 42 turns, 11 / 12 checks, 268 damage, 77 healing, 3 heroes downed, 7 / 9 secrets; run B (after the fixes in §6): 254 actions, 93 dice, 4 criticals, 3 fumbles, 41 turns, 10 / 12 checks, 262 damage, 58 healing, 0 heroes downed, 6 / 9 secrets. Both ended by destroying the Sentinel; 0 page errors in each |
 
 Both endings have therefore been reached in the real build: *calmed* in the harness run (§3.1) and *destroyed* in the
 real-interface run above (different seeds).
@@ -98,37 +98,40 @@ Not exercised with real input (implemented; covered only by the engine tests or 
 ## 5. Measured frame times (software rendering only)
 
 Median interval between animation frames over 7 frames, camera in the default Tabletop view, party standing on the
-board, measured with `requestAnimationFrame` timestamps; draw calls and triangles from `renderer.info` (they include
-the shadow pass).
+board, measured with `requestAnimationFrame` timestamps in the final build; draw calls and triangles from
+`renderer.info` (they include the shadow pass when one was drawn in the sampled frame).
 
-| Board | Preset | Render size | Median frame | Draw calls | Triangles / frame |
+| Board | Preset | Render size | Median frame (min – max) | Draw calls | Triangles / frame |
 | --- | --- | --- | --- | --- | --- |
-| Village | Performance | 1088 × 612 | 1083 ms | 217 | 1.51 M |
-| Village | Balanced | 1280 × 720 | 2350 ms | 220 | 1.51 M |
-| Village | High | 1920 × 1080 | 3850 ms | 220 | 1.51 M |
-| Village | Ultra | 2560 × 1440 | 5417 ms | 220 | 1.51 M |
-| Forest | Performance | 1088 × 612 | 1183 ms | 298 | 1.41 M |
-| Forest | Balanced | 1280 × 720 | 2117 ms | 301 | 1.41 M |
-| Forest | High | 1920 × 1080 | 4100 ms | 301 | 1.41 M |
-| Forest | Ultra | 2560 × 1440 | 6033 ms | 301 | 1.41 M |
-| Crypt (entry hall only) | Performance | 1088 × 612 | 767 ms | 198 | 0.44 M |
-| Crypt (entry hall only) | Balanced | 1280 × 720 | 1067 ms | 201 | 0.44 M |
-| Crypt (entry hall only) | High | 1920 × 1080 | 2500 ms | 201 | 0.44 M |
-| Crypt (entry hall only) | Ultra | 2560 × 1440 | 4250 ms | 201 | 0.44 M |
+| Village | Performance | 1024 × 576 | 1050 ms (767 – 1183) | 147 – 220 ¹ | 0.77 – 1.48 M ¹ |
+| Village | Balanced | 1280 × 720 | 1633 ms (1433 – 1900) | 220 | 1.48 M |
+| Village | High | 1920 × 1080 | 3533 ms (2967 – 4000) | 220 | 1.48 M |
+| Village | Ultra | 2560 × 1440 | 5867 ms (4533 – 6733) | 220 | 1.48 M |
+| Forest | Performance | 1024 × 576 | 1117 ms (783 – 1317) | 233 – 301 ¹ | 0.79 – 1.41 M ¹ |
+| Forest | Balanced | 1280 × 720 | 2150 ms (1650 – 2517) | 301 | 1.41 M |
+| Forest | High | 1920 × 1080 | 4333 ms (3067 – 4750) | 301 | 1.41 M |
+| Forest | Ultra | 2560 × 1440 | 6233 ms (5650 – 6917) | 301 | 1.41 M |
+| Crypt (all rooms revealed) | Performance | 1024 × 576 | 867 ms (583 – 967) | 226 – 335 ¹ | 0.36 – 0.71 M ¹ |
+| Crypt (all rooms revealed) | Balanced | 1280 × 720 | 1417 ms (1383 – 2400) | 335 | 0.71 M |
+| Crypt (all rooms revealed) | High | 1920 × 1080 | 3183 ms (2700 – 4400) | 335 | 0.71 M |
+| Crypt (all rooms revealed) | Ultra | 2560 × 1440 | 5800 ms (5583 – 6733) | 335 | 0.71 M |
+
+¹ The Performance preset redraws the shadow map every second frame, so frames alternate between the two figures.
+
+Time to generate a board's geometry and textures (CPU, same machine): village 1029 ms, forest 1232 ms, crypt 696 ms.
 
 How to read this:
 
 * A CPU rasteriser takes **one to six seconds per frame**. That is expected for a scene with shadows, ambient
-  occlusion, bloom and MSAA, and is not evidence about any GPU.
-* The renderer-independent numbers are the useful ones: **200–300 draw calls and about 1.4–1.5 million triangles per
-  frame** on the two outdoor boards (roughly half of that is the shadow pass; the nine detailed miniatures on the
-  village board are about 45 % of it). That is comfortable for a discrete desktop GPU, plausible but unproven for
-  recent integrated graphics, and probably too heavy for phones at the Balanced preset.
-* The triangle count did not change between presets in this run: scenery density is applied when a board is built,
-  and the measurement switched presets on a board that was already built.
-* These rows were measured before two later changes: the Performance preset now renders at 0.8× resolution and
-  redraws the shadow map every second frame, and while the player has not picked a preset the game steps the preset
-  down by itself after four seconds of slow frames. Neither change has been timed on hardware.
+  occlusion, bloom and MSAA, and is not evidence about any GPU. The machine was a 4-core cloud container.
+* The renderer-independent numbers are the useful ones: **150–340 draw calls; about 1.4–1.5 million triangles per
+  frame** on the two outdoor boards and 0.7 million in the crypt (roughly half of that is the shadow pass). That is comfortable for a discrete
+  desktop GPU, plausible but unproven for recent integrated graphics, and probably too heavy for phones at the
+  Balanced preset.
+* The triangle count does not change between presets here: scenery density is applied when a board is built, and
+  the measurement switched presets on a board that was already built.
+* While the player has not picked a preset, the game steps the preset down by itself after four seconds of frames
+  slower than 45 ms. That was seen to trigger on the software renderer; it has not been tried on hardware.
 
 To take your own measurement on a real machine: open the game with `?perf` appended to the address
 (for example `http://127.0.0.1:5173/?perf`) — a line at the top shows true frames per second, frame time, draw
@@ -165,8 +168,8 @@ Seen during the runs above and not fixed in V0.1:
   tree; the camera can be turned (`Z` / `X`) or switched to Tactical, but there is no automatic cut-away.
 * **One turn in the hand-played battle** did not accept a click-move for the ranger (three tiles from a goblin); it
   was not reproduced or diagnosed. The turn could be ended normally.
-* **Long first load.** All geometry and textures are generated when a board is first opened; on the software
-  renderer that takes 10–25 s per board. It was not timed on hardware.
+* **Loading.** Each board is generated from code when it is first opened (0.7–1.2 s of CPU time measured here,
+  §5); the first frames afterwards also compile shaders, which was not timed on hardware.
 * **Speech bubbles** of two figures standing far apart can still cover scenery or each other's name plates.
 
 Wider limitations of the design and content are listed in [`LIMITATIONS.md`](LIMITATIONS.md).

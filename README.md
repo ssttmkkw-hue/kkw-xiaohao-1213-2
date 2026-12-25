@@ -9,7 +9,15 @@ ending in a boss that can be beaten two different ways.
 Everything you see and hear is original and generated from code — there are no downloaded models, textures,
 sounds or music (see [`docs/ASSETS_AND_LICENSES.md`](docs/ASSETS_AND_LICENSES.md)).
 
-![Title](docs/screenshots/01_title.png)
+![Title](docs/screenshots/01_title.jpg)
+
+| | |
+| --- | --- |
+| ![Village, immersive camera](docs/screenshots/05_village_immersive.jpg) | ![Forest board](docs/screenshots/08_forest_tabletop.jpg) |
+| ![Targeting preview](docs/screenshots/11_targeting_preview.jpg) | ![Boss fight in the crypt](docs/screenshots/18_boss_fight.jpg) |
+
+All pictures are unretouched frames of the running game, captured headlessly with a software renderer; more in
+[`docs/screenshots/`](docs/screenshots/).
 
 ## Play
 
@@ -117,6 +125,9 @@ npm test
 ```bash
 npm run typecheck
 ```
+
+Append `?perf` to the address for a live statistics line (frames per second, frame time, draw calls, triangles,
+preset, render size, board generation time); `?quality=performance|balanced|high|ultra` forces a preset.
 
 What was actually run and measured for this version — test counts, the automated full playthrough, the
 performance numbers and their limits — is recorded in [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md).

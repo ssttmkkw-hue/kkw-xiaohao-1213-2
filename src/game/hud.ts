@@ -155,7 +155,7 @@ export function buildSummary(g: Game, outcome: string): SummaryView {
       { label: 'Turns taken', value: String(st.turns) }, { label: 'Checks passed', value: `${st.checksPassed} / ${st.checksPassed + st.checksFailed}` },
       { label: 'Damage dealt', value: String(heroDmg) }, { label: 'Healing done', value: String(sum(st.healingDone)) }, { label: 'Heroes downed', value: String(st.timesDowned) },
     ],
-    heroes: s.party.map((id) => { const d = g.content.units[s.units[id]?.defId ?? id]; return { name: d.name, portrait: portraitOf(g.stage, d.model), lines: [`${st.damageDealt[id] ?? 0} damage dealt`, `${st.kills[id] ?? 0} foes felled`, `${st.healingDone[id] ?? 0} healing`, `${st.damageTaken[id] ?? 0} damage taken`] }; }),
+    heroes: s.party.map((id) => { const d = g.content.units[s.units[id]?.defId ?? id]; return { name: d.name, portrait: portraitOf(g.stage, d.model), lines: [`${st.damageDealt[id] ?? 0} damage dealt`, `${st.kills[id] ?? 0} ${(st.kills[id] ?? 0) === 1 ? 'foe' : 'foes'} felled`, `${st.healingDone[id] ?? 0} healing`, `${st.damageTaken[id] ?? 0} damage taken`] }; }),
     decisions: s.decisions.map((d) => d.text), secrets: { found: s.secrets.map((x) => x.text), total: Math.max(totalSecrets, s.secrets.length) },
     playTime: fmtTime(g.playSeconds),
   };

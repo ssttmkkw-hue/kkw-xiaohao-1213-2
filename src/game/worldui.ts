@@ -85,6 +85,7 @@ export class WorldUi {
     requestAnimationFrame(() => el.classList.add('show'));
     this.barks.set(id, { el, anchor, t: 0, dur: seconds + text.length * 0.035 });
   }
+  clearNarration(): void { this.narrT = 0; this.narr.classList.remove('show'); }
   narrate(text: string, seconds = 4.5): void { this.narr.textContent = text; this.narr.classList.add('show'); this.narrT = seconds + text.length * 0.03; }
 
   update(dt: number): void {

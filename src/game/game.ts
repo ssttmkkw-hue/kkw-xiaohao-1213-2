@@ -262,7 +262,7 @@ export class Game {
   async transitionToBoard(boardId: Id, instant = false, atmosphere?: string): Promise<void> {
     if (!instant) { this.sfx('page_turn'); await this.fade(1, 0.55); }
     for (const id of [...this.minis.keys()]) this.removeMini(id);
-    this.worldui.clearPlates(); this.overlay.setBoard(null); this.prompt = null; this.armed = null; this.inspectId = null;
+    this.worldui.clearPlates(); this.worldui.clearNarration(); this.overlay.setBoard(null); this.prompt = null; this.armed = null; this.inspectId = null;
     if (this.board) { this.board.group.removeFromParent(); this.board.dispose(); this.board = null; }
     const inScene = (o: THREE.Object3D | null): boolean => { for (; o; o = o.parent) if (o === this.stage.scene) return true; return false; };
     this.stage.practicals = this.stage.practicals.filter((p) => inScene(p.light));
@@ -628,13 +628,13 @@ export class Game {
     this.table.update(dt, t);
     if (this.phase === 'playing') { const cu = this.state.combat ? currentUnit(this.state) : undefined; this.cards.state(cu?.team === 'heroes' ? cu.id : this.state.combat ? null : this.leaderId(), this.state.party.filter((id) => this.state.units[id]?.downed)); } else this.cards.state(null, []);
     this.cards.update(raw, t);
-    { const want = this.diceShot || this.dice.busy || this.diceAwait ? 46 : 16; this.trayLamp.intensity += (want - this.trayLamp.intensity) * (1 - Math.exp(-raw * 3)); }
+    { const want = this.diceShot || this.dice.busy || this.diceAwait ? 24 : 14; this.trayLamp.intensity += (want - this.trayLamp.intensity) * (1 - Math.exp(-raw * 3)); }
     for (const m of this.minis.values()) m.update(dt, t);
     this.dice.update(this.paused ? 0 : raw * (this.fast ? Math.min(this.fastFactor, 6) : 1));
     this.vfx.update(dt, t);
     this.overlay.update(raw, t);
     for (let i = this.pulses.length - 1; i >= 0; i--) { const p = this.pulses[i]; p.t += dt; const k = p.t / p.dur; p.light.intensity = p.peak * Math.max(0, 1 - k) * (k < 0.1 ? k * 10 : 1); if (k >= 1) { p.light.removeFromParent(); p.light.dispose(); this.pulses.splice(i, 1); } }
-    this.worldui.update(raw);
+    this.worldui.update(Math.min(0.5, real));   // bubbles, numbers and narration expire in real time, even when frames are slow
     const c = this.stage.camera, f = new THREE.Vector3(); c.getWorldDirection(f);
     this.audio.setListener(c.position, f);
     this.hudT += raw;
