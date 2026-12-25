@@ -48,7 +48,7 @@ function emit(ctx: Ctx, ev: GameEvent): void {
 function log(ctx: Ctx, kind: LogEntry['kind'], text: string): void {
   const s = ctx.state;
   const seq = (s.log.length ? s.log[s.log.length - 1].seq : 0) + 1;
-  const entry: LogEntry = { seq, kind, text };
+  const entry: LogEntry = { seq, kind, text, ev: s.eventSeq };
   if (s.combat && s.combat.round > 0) entry.round = s.combat.round;
   s.log.push(entry);
   if (s.log.length > LOG_CAP) s.log.splice(0, s.log.length - LOG_CAP);

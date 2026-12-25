@@ -6,6 +6,7 @@ import { painted } from '../kit/materials';
 import { PAL } from '../kit/palette';
 import { fbm, mulberry32, rpick, rrange, smooth, vnoise, type Rng } from '../kit/noise';
 import { WW, blob, shrooms, strand, waystone, type ClearFn } from './forestFlora';
+import { TRACE_LINE } from './forestObjects';
 
 /**
  * Whisperwood terrain: the hill that holds the Door, the painted forest floor, stacked-stone terraces,
@@ -254,12 +255,13 @@ export function stairs(ctx: BoardContext, info: ForestInfo, solid: Sculpt, folia
       x += ww;
     }
   };
-  const d = 0.155;
-  const zS = zc + 0.78;
-  for (let i = 0; i < 3; i++) tread(zS - i * d, zS - (i + 1) * d, 0.2);
-  tread(zS - 3 * d, zc - 0.3, 0.16, zc + 0.12, zc - 0.12);   // landing: the stair tile's standing surface
-  const zN = zc - 0.3;
-  for (let i = 0; i < 3; i++) tread(zN - i * d, zN - (i + 1) * d, 0.2);
+  // two risers up to a deep landing (the stair tile's standing surface), two more to the terrace
+  const d = 0.16, half = 0.3;
+  const zS = zc + half + 2 * d;
+  for (let i = 0; i < 2; i++) tread(zS - i * d, zS - (i + 1) * d, 0.2);
+  tread(zc + half, zc - half, 0.16, zc + 0.12, zc - 0.12);
+  const zN = zc - half;
+  for (let i = 0; i < 2; i++) tread(zN - i * d, zN - (i + 1) * d, 0.2);
   // flanking boulders stepping up with the stair + moss
   for (const sx of [-1, 1]) {
     const bx = sx < 0 ? xl - 0.02 : xr + 0.02;
@@ -298,6 +300,11 @@ export function flagstones(ctx: BoardContext, solid: Sculpt, foliage: Sculpt): v
 export function roadStones(ctx: BoardContext, solid: Sculpt): void {
   const r = mulberry32(6161);
   let seed = 1200;
+  // keep the paving clear of the frost-trail so its prints lie on bare earth
+  const trail: [number, number][] = [];
+  for (const o of ctx.def.objects) if (o.kind === 'trace') for (let i = 0; i < TRACE_LINE.length - 1; i++) for (let k = 0; k < 4; k++) {
+    const t = k / 4; trail.push([ctx.wx(o.pos.x) + TRACE_LINE[i][0] * (1 - t) + TRACE_LINE[i + 1][0] * t, ctx.wz(o.pos.y) + TRACE_LINE[i][1] * (1 - t) + TRACE_LINE[i + 1][1] * t]);
+  }
   for (let y = 0; y < ctx.H; y++) for (let x = 0; x < ctx.W; x++) {
     if (ctx.kind(x, y) !== 'path') continue;
     const n = 2 + Math.floor(r() * 3);
@@ -305,6 +312,7 @@ export function roadStones(ctx: BoardContext, solid: Sculpt): void {
       const px = ctx.wx(x) + rrange(r, -0.45, 0.45), pz = ctx.wz(y) + rrange(r, -0.45, 0.45);
       const t = ctx.tileAt(px, pz); if (ctx.kind(t.x, t.y) !== 'path') continue;
       const w = rrange(r, 0.2, 0.4);
+      if (trail.some(([tx, tz]) => Math.hypot(tx - px, tz - pz) < w * 0.55 + 0.14)) continue;
       solid.add(G.stone(seed++, w, 0.07, w * rrange(r, 0.7, 1.1), 1, 0.14), { pos: [px, ctx.heightAt(px, pz) - 0.008, pz], rot: [0, r() * 6, 0], flat: true, color: rpick(r, [WW.stone, WW.stoneWarm, WW.stoneDark, WW.stoneLight]), rough: 0.88, zen: 0.45, vary: 0.1 });
     }
   }
@@ -333,7 +341,7 @@ export function logBridge(ctx: BoardContext, solid: Sculpt, foliage: Sculpt): vo
     const z = -half + 0.1 + (i * (span - 0.2)) / (n - 1), end = i === 0 || i === n - 1;
     const g = G.cyl(0.092, 0.092, rrange(r, 0.92, 1.02), 8).rotateZ(Math.PI / 2);
     g.scale(1, 0.5, 1);
-    solid.add(g, { pos: [rrange(r, -0.02, 0.02), deckTop - 0.046 - (end ? 0.035 : 0), z], rot: [end ? (i ? 0.25 : -0.25) : rrange(r, -0.03, 0.03), rrange(r, -0.05, 0.05), 0], color: rpick(r, [PAL.wood, PAL.woodWarm, PAL.woodGrey, PAL.woodWarm]), top: PAL.woodLight, rough: 0.92, vary: 0.1, zen: 0.45 });
+    solid.add(g, { pos: [rrange(r, -0.02, 0.02), deckTop - 0.046 - (end ? 0.035 : 0), z], rot: [end ? (i ? 0.25 : -0.25) : rrange(r, -0.03, 0.03), rrange(r, -0.05, 0.05), 0], color: rpick(r, [PAL.wood, WW.barkWarm, PAL.woodGrey, WW.barkWarm]), top: rpick(r, [PAL.woodGrey, WW.barkPale, PAL.woodLight]), rough: 0.92, vary: 0.1, zen: 0.45 });
   }
   // posts and a sagging rope rail on the downstream side
   const posts: V3[] = [];

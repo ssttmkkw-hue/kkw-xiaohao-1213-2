@@ -428,6 +428,8 @@ export interface CombatState {
 
 export interface LogEntry {
   seq: number;
+  /** `eventSeq` when the line was written — lets a presenter hold the line back until that moment has been shown */
+  ev?: number;
   round?: number;
   kind: 'action' | 'roll' | 'story' | 'system' | 'loot' | 'combat';
   text: string;

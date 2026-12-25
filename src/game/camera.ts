@@ -129,16 +129,16 @@ export class CameraRig {
   }
 
   update(dt: number): void {
-    // keyboard: WASD / arrows pan, Q / E rotate, R / F tilt, Z / X zoom
+    // keyboard: WASD / arrows pan, Z / X rotate, R / F tilt, − / = zoom  (E, Q, 1–4, Space… belong to the interface)
     const k = this.keys, sp = 620 * dt;
     if (!this.shot) {
       let px = 0, py = 0;
       if (k.has('KeyA') || k.has('ArrowLeft')) px += sp; if (k.has('KeyD') || k.has('ArrowRight')) px -= sp;
       if (k.has('KeyW') || k.has('ArrowUp')) py += sp; if (k.has('KeyS') || k.has('ArrowDown')) py -= sp;
       if (px || py) { if (this.mode === 'tabletop') this.setMode('tactical'); this.pan(px, py); }
-      if (k.has('KeyQ')) this.orbit(-260 * dt, 0); if (k.has('KeyE') && !k.has('ControlLeft')) this.orbit(260 * dt, 0);
+      if (k.has('KeyZ')) this.orbit(-260 * dt, 0); if (k.has('KeyX')) this.orbit(260 * dt, 0);
       if (k.has('KeyR')) this.orbit(0, 160 * dt); if (k.has('KeyF')) this.orbit(0, -160 * dt);
-      if (k.has('KeyZ')) this.zoom(-900 * dt); if (k.has('KeyX')) this.zoom(900 * dt);
+      if (k.has('Minus') || k.has('NumpadSubtract')) this.zoom(900 * dt); if (k.has('Equal') || k.has('NumpadAdd')) this.zoom(-900 * dt);
       if (this.followObj && MODES[this.mode].follow >= 1) { this.goal.target.lerp(this.followObj.position, 1 - Math.exp(-dt * 3)); this.clampGoal(); }
     } else {
       this.shot.t += dt;

@@ -186,7 +186,8 @@ export interface GameUi {
   banner(kind: BannerKind, title: string, subtitle?: string, holdSeconds?: number): Promise<void>;
   toast(text: string, kind?: 'info' | 'loot' | 'warn' | 'secret' | 'objective'): void;
   showSummary(view: SummaryView): void;
-  setPaused(on: boolean, opts?: { canRestartEncounter: boolean; save: SaveSlotView }): void;
+  /** `defeat`: the party has fallen — the menu offers the ways back instead of Resume / Save */
+  setPaused(on: boolean, opts?: { canRestartEncounter: boolean; save: SaveSlotView; defeat?: boolean }): void;
   applySettings(s: Settings): void;
   /** letterbox bars + hidden HUD during cinematics; shows a "skip" affordance */
   setCinematic(on: boolean): void;

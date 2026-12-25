@@ -28,7 +28,7 @@ export function buildTable(stage: Stage): TableView {
   const TW = 48, TD = 32;
 
   // ── table top ──
-  const wood = woodPlanks({ key: 'table', base: '#4b3423', dark: '#21140d', planks: 4, size: 1024, gloss: 0.42 });
+  const wood = woodPlanks({ key: 'table', base: '#4c3d2c', dark: '#1e1711', planks: 4, size: 1024, gloss: 0.42 });
   const topMat = textured(wood, { repeat: [9, 9], normalScale: 0.9 });
   topMat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTW = (modelMatrix * vec4(position, 1.0)).xyz;');

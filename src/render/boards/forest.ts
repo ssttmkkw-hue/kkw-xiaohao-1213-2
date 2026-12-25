@@ -14,13 +14,17 @@ import { cliffs, ferns, flagstones, forestGround, installForest, leafLitter, log
 import { FOREST_FACTORIES, groundGlow } from './forestObjects';
 import { buildRegions, lightShafts } from './forestMist';
 
-type TreeKind = 'whisper' | 'pine' | 'snag' | 'stump' | 'stumplog' | 'chop' | 'sapling';
-/** hand-placed exceptions: trees that stand south of something the player must see stay low, narrow or bare */
+type TreeKind = 'whisper' | 'pine' | 'snag' | 'stump' | 'stumplog' | 'chop' | 'sapling' | 'thicket';
+/**
+ * Hand-placed exceptions. The table camera looks north at ~40°, so anything tall hides the tiles behind it:
+ * trees standing south of places the player must read stay low, narrow, bare — or become a thicket.
+ */
 const TREE_OVERRIDES: Record<string, [TreeKind, number]> = {
-  '2,7': ['stumplog', 0], '3,6': ['snag', 1.9], '4,4': ['whisper', 1.9], '5,13': ['chop', 0], '13,13': ['sapling', 1.4], '5,15': ['stump', 0], '12,15': ['sapling', 1.25],
-  '18,5': ['stump', 0], '16,5': ['sapling', 1.4], '17,7': ['whisper', 1.7], '16,3': ['pine', 2.2], '14,4': ['whisper', 2.1], '15,4': ['pine', 2.4],
-  '2,10': ['whisper', 3.2], '1,11': ['pine', 2.5], '0,4': ['pine', 3.0], '0,3': ['whisper', 3.2], '0,6': ['whisper', 2.6], '19,7': ['pine', 2.6], '19,5': ['pine', 2.8],
-  '16,14': ['pine', 2.0], '17,14': ['whisper', 1.9], '3,15': ['pine', 1.8], '14,15': ['whisper', 1.6],
+  '2,7': ['stumplog', 0], '3,6': ['snag', 1.9], '4,4': ['thicket', 0], '5,13': ['chop', 0], '13,13': ['thicket', 0], '5,15': ['stump', 0], '12,15': ['sapling', 1.25],
+  '18,5': ['stump', 0], '16,5': ['thicket', 0], '17,7': ['whisper', 1.35], '16,3': ['stump', 0], '14,4': ['thicket', 0], '15,4': ['snag', 2.1],
+  '2,10': ['whisper', 2.7], '1,11': ['pine', 1.9], '0,4': ['pine', 3.0], '0,3': ['whisper', 3.2], '0,6': ['pine', 2.5], '19,7': ['pine', 2.0], '19,5': ['pine', 2.8], '19,4': ['whisper', 2.9],
+  '19,10': ['pine', 2.0], '19,12': ['whisper', 1.7], '0,12': ['whisper', 1.8],
+  '16,14': ['pine', 1.5], '17,14': ['whisper', 1.4], '3,15': ['pine', 1.4], '14,15': ['whisper', 1.3],
 };
 
 /** Board B — Whisperwood Forest: the old road, the stream, the terrace of the Door Under the Hill. */
@@ -64,9 +68,9 @@ export function buildForest(def: BoardDef, stage: Stage): BoardView {
     else if (y <= 1) { kind = hsh < 0.3 ? 'pine' : 'whisper'; h = 3.3 + hs2 * 0.8; }
     else if (y === 2) { kind = hsh < 0.3 ? 'pine' : 'whisper'; h = 2.8 + hs2 * 0.6; }
     else if (y <= 12) { kind = hsh < 0.4 ? 'pine' : 'whisper'; h = edge ? 2.5 + hs2 * 0.6 : 2.0 + hs2 * 0.4; }
-    else if (y === 13) { kind = hsh < 0.45 ? 'pine' : 'whisper'; h = 2.3 + hs2 * 0.4; }
-    else if (y === 14) { kind = hsh < 0.5 ? 'pine' : 'whisper'; h = 2.0 + hs2 * 0.4; }
-    else { kind = hsh < 0.55 ? 'pine' : 'whisper'; h = 1.6 + hs2 * 0.35; }
+    else if (y === 13) { kind = hsh < 0.45 ? 'pine' : 'whisper'; h = 1.7 + hs2 * 0.3; }
+    else if (y === 14) { kind = hsh < 0.5 ? 'pine' : 'whisper'; h = 1.45 + hs2 * 0.3; }
+    else { kind = hsh < 0.55 ? 'pine' : 'whisper'; h = 1.25 + hs2 * 0.25; }
     const jx = (r() - 0.5) * 0.28, jz = (r() - 0.5) * 0.28;
     const wx = ctx.wx(x) + jx, wz = ctx.wz(y) + jz, p = at(wx, wz);
     const sd = seed++;
@@ -77,8 +81,20 @@ export function buildForest(def: BoardDef, stage: Stage): BoardView {
         break;
       }
       case 'sapling':
-        whisperTree(solid, foliage, hang, p, { height: h, seed: sd, leaf: [WW.olive, WW.oliveLight, WW.amber, WW.gold], moss: 0, twist: false, ground, clear: info.clear, trunk: WW.barkWarm });
+        whisperTree(solid, foliage, hang, p, { height: h, seed: sd, spread: 0.8, leaf: [WW.olive, WW.oliveLight, WW.amber, WW.gold], moss: 0, twist: false, ground, clear: info.clear, trunk: WW.barkWarm });
         break;
+      case 'thicket': {
+        // a bramble-choked boulder: clearly impassable, low enough to see over
+        boulder(solid, foliage, at(wx + 0.05, wz - 0.06), 0.3, sd);
+        for (let i = 0; i < 5; i++) {
+          const a = i * 1.26 + r() * 0.5, d = rrange(r, 0.16, 0.26), bx = ctx.wx(x) + Math.cos(a) * d, bz = ctx.wz(y) + Math.sin(a) * d, br = rrange(r, 0.19, 0.25);
+          const ramp = LEAF_RAMPS[(sd + i) % 3];
+          foliage.add(blob(br, 2, sd * 9 + i, 0.75, 0.6), { pos: [bx, ground(bx, bz) + br * 0.55, bz], color: ramp[0], top: ramp[2], rough: 0.92, zen: 0.5, ao: 0.4, vary: 0.04 });
+        }
+        for (let i = 0; i < 5; i++) { const a = r() * 6.283, d = rrange(r, 0.1, 0.36); hang.add(G.blade(rrange(r, 0.3, 0.5), 0.035, 0.3, 3), { pos: [wx + Math.cos(a) * d, ground(wx, wz) + 0.2, wz + Math.sin(a) * d], rot: [0, r() * 6, 0], color: WW.barkWarm, top: WW.amber, rough: 0.9 }); }
+        toadstools(solid, at(wx - 0.3, wz + 0.3), sd, 3, ground);
+        break;
+      }
       case 'pine': whisperPine(solid, foliage, p, { height: h * 1.08, seed: sd, ground, clear: info.clear }); break;
       case 'snag': snag(solid, hang, p, { height: h, seed: sd, ground, clear: info.clear, fungus: WW.shroomAmber }); break;
       case 'stump': stump(solid, foliage, p, { r: 0.27, h: 0.34, seed: sd, ground, clear: info.clear }); break;
@@ -138,8 +154,8 @@ export function buildForest(def: BoardDef, stage: Stage): BoardView {
   glowShrooms(ctx.wx(17) + 0.34, ctx.wz(10) + 0.3, 70, WW.shroomAmber, 5, 1);
 
   // ── dressing that straddles tile corners (never a walkable tile centre) ──
-  const logs: [number, number, number, number, number][] = [[6, 7, 0.5, 0.78, 0.11], [12, 7, -0.45, 0.7, 0.1], [4, 14, 1.2, 0.74, 0.12], [16, 8, 0.2, 0.66, 0.1], [12, 13, 2.3, 0.6, 0.09], [7, 12, -0.9, 0.7, 0.1]];
-  logs.forEach(([cx, cy, rot, len, rad], i) => { const [x, z] = corner(cx, cy); fallenLog(solid, foliage, at(x, z), rot, len, rad, 80 + i); if (i % 2 === 0) glowShrooms(x + Math.cos(rot) * (len / 2 + 0.06), z - Math.sin(rot) * (len / 2 + 0.06), 90 + i, i % 4 ? WW.shroomCyan : WW.shroomAmber, 5, 1); });
+  const logs: [number, number, number, number, number][] = [[6, 7, 0.5, 0.56, 0.1], [12, 7, -0.45, 0.54, 0.09], [4, 14, 1.2, 0.56, 0.1], [16, 8, 0.2, 0.52, 0.09], [12, 13, 2.3, 0.5, 0.085], [7, 12, -0.9, 0.54, 0.09]];
+  logs.forEach(([cx, cy, rot, len, rad], i) => { const [x, z] = corner(cx, cy); fallenLog(solid, foliage, at(x, z), rot, len, rad, 80 + i); if (i % 2 === 0) glowShrooms(x - Math.sin(rot) * 0.14, z - Math.cos(rot) * 0.14, 90 + i, i % 4 ? WW.shroomCyan : WW.shroomAmber, 4, 0.9); });
   for (const [cx, cy, sd] of [[2, 12, 1], [15, 6, 2], [11, 11, 3], [18, 9, 4]] as const) { const [x, z] = corner(cx, cy); stump(solid, foliage, at(x, z), { r: 0.16, h: 0.2, seed: 100 + sd, ground, clear: info.clear }); }
   // small waystones pacing the old road
   for (const [cx, cy, gl, dx] of [[9, 12, 1, -0.1], [11, 14, 2, 0.1], [10, 8, 0, 0.12], [7, 5, 1, -0.06], [13, 11, 2, -0.1]] as const) {

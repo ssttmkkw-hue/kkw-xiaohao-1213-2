@@ -49,6 +49,7 @@ export class Game {
   readonly h: UiHandlers;
   readonly input: Input;
   table!: TableView;
+  private trayLamp!: THREE.SpotLight;
   cards!: HeroCards;
   tray!: DiceTrayInfo;
   dice!: DiceSystem;
@@ -99,7 +100,7 @@ export class Game {
     this.input = new Input(this, canvas);
     this.stage.scene.add(this.unitLayer, this.overlay.mesh, this.vfx.group);
     this.rig.onModeChanged = () => this.hud();
-    this.settings.subscribe((s) => this.applySettings(s));
+    this.settings.subscribe((s, patch) => { if (patch?.quality !== undefined && patch.autoQuality === undefined && s.autoQuality) { this.settings.set({ autoQuality: false }); return; } this.applySettings(s); });
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio.suspend(); else if (!this.paused) this.audio.resume(); });
   }
@@ -113,6 +114,10 @@ export class Game {
     await step(0.25, 'Carving the dice…');
     this.tray = createDiceTray();
     this.tray.group.position.copy(this.table.trayAnchor); this.tray.group.rotation.y = -0.12;
+    // a reading lamp over the tray, so the dice and the felt read in every lighting condition (always present: no shader recompiles)
+    this.trayLamp = new THREE.SpotLight('#ffe6bd', 0, 14, 0.62, 0.7, 1.2);
+    this.trayLamp.position.copy(this.table.trayAnchor).add(new THREE.Vector3(-0.6, 6.2, 1.2)); this.trayLamp.target.position.copy(this.table.trayAnchor);
+    this.table.group.add(this.trayLamp, this.trayLamp.target);
     this.table.group.add(this.tray.group);
     this.table.group.updateMatrixWorld(true);
     const style = this.settings.value.diceStyle as DiceStyle;
@@ -372,6 +377,8 @@ export class Game {
     }
     return true;
   }
+  /** chronicle lines written after this event sequence number are not shown yet (see Presenter.play) */
+  shownSeq = Infinity;
   private shownObj = new Map<string, string>();
   /** what an object should look like: usually its state; the Lantern burns a cold, restless blue until its warden is at peace */
   visualState(objectId: string, state: string): string {
@@ -399,7 +406,7 @@ export class Game {
   }
   private onDefeat(): void {
     this.paused = true;
-    this.ui.setPaused(true, { canRestartEncounter: !!peekSave('encounter'), save: this.saveSlot() });
+    this.ui.setPaused(true, { canRestartEncounter: !!peekSave('encounter'), save: this.saveSlot(), defeat: true });
   }
   private saveSlot() { const l = latestSave(); return l ? { exists: true, ...describeSave(l.file) } : { exists: false, label: '', when: '' }; }
 
@@ -491,6 +498,12 @@ export class Game {
       continueGame: () => { const l = latestSave(); if (l) void g.loadFrom(l.slot as 'manual' | 'auto'); },
       selectHero(id) {
         const u = g.state.units[id]; if (!u) return;
+        // a readied item or ally spell: clicking a hero's card chooses that hero, exactly like clicking the figure
+        if (g.armed && g.playerTurn && !g.busy) {
+          const actor = g.leaderId();
+          if (g.armed.kind === 'item') { const it = g.content.items[g.armed.id]; if (it?.use && it.use.target !== 'enemyTile') { void g.act({ type: 'useItem', unitId: actor, itemId: it.id, targetId: it.use.target === 'self' ? actor : id }); return; } }
+          else { const ab = g.content.abilities[g.armed.id]; if (ab?.targeting === 'ally') { void g.act({ type: 'ability', unitId: actor, abilityId: ab.id, targetId: id }); return; } }
+        }
         g.inspectId = null; g.rig.focus(g.minis.get(id)?.position ?? new THREE.Vector3(), true);
         if (g.state.mode === 'explore' && !u.downed && (g.state.controlMode === 'full' || id === g.state.playerHeroId)) { g.selectedId = id; g.sfx('select'); void g.minis.get(id)?.play('select'); g.presenter.say(id, 'select', 0.3); }
         g.input.refresh(); g.hud();
@@ -509,7 +522,8 @@ export class Game {
       hoverUnit(id) { g.hoverUnitId = id; for (const [mid, m] of g.minis) if (!g.state.combat || currentUnit(g.state)?.id !== mid) m.setRing(mid === id ? '#fff2c8' : null); g.syncPlates(); },
       throwDice() { g.diceAwait?.throwNow(); },
       skip() { g.skip(); },
-      pause(on) { if (g.phase !== 'playing') return; g.paused = on; g.ui.setPaused(on, { canRestartEncounter: !!g.state.combat && !!peekSave('encounter'), save: g.saveSlot() }); g.sfx(on ? 'ui_open' : 'ui_close'); },
+      pause(on) { if (g.phase !== 'playing') return; if (!on && g.state.mode === 'ended' && g.state.outcome === 'defeat') return;   // nothing to resume: the menu offers the ways back
+        g.paused = on; g.ui.setPaused(on, { canRestartEncounter: !!g.state.combat && !!peekSave('encounter'), save: g.saveSlot() }); g.sfx(on ? 'ui_open' : 'ui_close'); },
       saveGame() {
         if (g.busy || g.state.mode === 'ended') { g.ui.toast('Cannot save right now.', 'warn'); return; }
         g.ui.toast(writeSave('manual', g.state, g.meta()) ? 'Adventure saved.' : 'Saving failed (storage unavailable).', 'info');
@@ -579,9 +593,21 @@ export class Game {
   private frame = (now: number): void => {
     requestAnimationFrame(this.frame);
     if (!this.renderEnabled) { this.last = now; return; }
-    const raw = Math.min(0.05, Math.max(0.0005, (now - this.last) / 1000)); this.last = now;
-    this.frames++; this.fpsT += raw; this.frameMs += (raw * 1000 - this.frameMs) * 0.05;
+    // `real` is the true frame interval (used for the statistics); `raw` is what the simulation advances by —
+    // capped so that a hitch or a background tab cannot teleport things, yet large enough to keep pace at low frame rates
+    const real = Math.max(0.0005, (now - this.last) / 1000), raw = Math.min(0.1, real); this.last = now;
+    this.frames++; this.fpsT += real; this.frameMs = this.frameMs > 0 ? this.frameMs + (Math.min(real, 5) * 1000 - this.frameMs) * 0.12 : real * 1000;
     if (this.fpsT >= 1) { this.fps = this.frames / this.fpsT; this.frames = 0; this.fpsT = 0; }
+    // unknown hardware: while the player has not chosen a preset, step it down when frames stay slow
+    if (this.settings.value.autoQuality && this.phase !== 'loading' && document.visibilityState === 'visible') {
+      this.slowFrames = real > 0.045 && real < 3 ? this.slowFrames + real : Math.max(0, this.slowFrames - real * 2);
+      const cur = this.settings.value.quality;
+      if (this.slowFrames > 4 && cur !== 'performance') {
+        const next = cur === 'ultra' ? 'high' : cur === 'high' ? 'balanced' : 'performance';
+        this.slowFrames = 0; this.settings.set({ quality: next, autoQuality: true });
+        this.ui.toast(`Graphics set to ${next[0].toUpperCase()}${next.slice(1)} for smoother play — change it any time in Settings`, 'info');
+      }
+    }
     if (this.slowT > 0) { this.slowT -= raw; if (this.slowT <= 0) this.timeScale = 1; }
     let dt = this.paused ? 0 : raw * this.timeScale * (this.fast ? this.fastFactor : 1);
     if (this.hitStopT > 0) { this.hitStopT -= raw; dt = 0; }
@@ -590,16 +616,17 @@ export class Game {
 
     if (this.titleSpin) this.rig.goal.yaw += raw * 0.022;
     this.input.update(raw);
-    this.rig.update(raw);
+    this.rig.update(Math.min(0.25, real));
     // the table sinks away in immersive mode, and comes back while the dice are being thrown
     const wantHide = (this.rig.mode === 'immersive' || this.settings.value.hideTable) && !this.diceShot && this.phase === 'playing' ? 1 : 0;
-    this.tableK += (wantHide - this.tableK) * (1 - Math.exp(-raw * 4));
+    this.tableK += (wantHide - this.tableK) * (1 - Math.exp(-Math.min(0.25, real) * 4));
     this.stage.immersive = this.tableK; this.table.setImmersive(this.tableK);
     this.stage.update(this.paused ? 0 : raw);
     this.board?.update(dt, t);
     this.table.update(dt, t);
     if (this.phase === 'playing') { const cu = this.state.combat ? currentUnit(this.state) : undefined; this.cards.state(cu?.team === 'heroes' ? cu.id : this.state.combat ? null : this.leaderId(), this.state.party.filter((id) => this.state.units[id]?.downed)); } else this.cards.state(null, []);
     this.cards.update(raw, t);
+    { const want = this.diceShot || this.dice.busy || this.diceAwait ? 46 : 16; this.trayLamp.intensity += (want - this.trayLamp.intensity) * (1 - Math.exp(-raw * 3)); }
     for (const m of this.minis.values()) m.update(dt, t);
     this.dice.update(this.paused ? 0 : raw * (this.fast ? Math.min(this.fastFactor, 6) : 1));
     this.vfx.update(dt, t);
@@ -614,7 +641,7 @@ export class Game {
     this.stage.render();
     this.drawCalls = info.render.calls; this.triangles = info.render.triangles;
   };
-  drawCalls = 0; triangles = 0;
+  drawCalls = 0; triangles = 0; private slowFrames = 0;
   /** live renderer statistics for the optional performance overlay (`?perf`) and the test report */
   stats(): { fps: number; frameMs: number; drawCalls: number; triangles: number; geometries: number; textures: number; quality: string; pixels: string } {
     const r = this.stage.renderer, sz = r.getDrawingBufferSize(new THREE.Vector2());

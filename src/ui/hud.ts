@@ -402,6 +402,7 @@ export function createHud(ctx: UiCtx): Hud {
     if (item.armed) { handlers.armItem(null); return; }
     if (!item.usable || model.busy) { nudge(use); return; }
     handlers.armItem(id);
+    toggleInventory(false);   // get out of the way: the next click chooses who receives it (a figure, or a hero's card)
   });
   function toggleInventory(force?: boolean): void {
     const next = force ?? !invOpen;

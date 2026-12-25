@@ -64,11 +64,15 @@ export class Presenter {
   }
 
   async play(events: GameEvent[]): Promise<void> {
-    for (const ev of events) {
-      this.trace = ev.type;
+    // chronicle lines are held back until the moment they describe has been shown (no spoilers before the dice land)
+    const base = this.g.state.eventSeq - events.length;
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      this.trace = ev.type; this.g.shownSeq = base + i;
       try { await this.one(ev); } catch (e) { console.error('presentation error', ev.type, e); }
       this.g.hud();
     }
+    this.g.shownSeq = Infinity;
     this.sync();
   }
   /** snap every shadow value to the true state */

@@ -4,9 +4,9 @@ import { ATMOSPHERES, lerpAtmosphere, type Atmosphere } from './atmosphere';
 import { GLOBALS, tickMaterials } from '../kit/materials';
 
 export type QualityPreset = 'performance' | 'balanced' | 'high' | 'ultra';
-export interface QualityDef { pixelRatio: number; shadow: number; msaa: number; ao: boolean; aoSamples: number; bloom: boolean; dof: boolean; density: number }
+export interface QualityDef { pixelRatio: number; shadow: number; msaa: number; ao: boolean; aoSamples: number; bloom: boolean; dof: boolean; density: number; /** redraw the shadow map every n-th frame */ shadowEvery?: number }
 export const QUALITY: Record<QualityPreset, QualityDef> = {
-  performance: { pixelRatio: 0.85, shadow: 1024, msaa: 0, ao: false, aoSamples: 6, bloom: true, dof: false, density: 0.45 },
+  performance: { pixelRatio: 0.8, shadow: 1024, msaa: 0, ao: false, aoSamples: 6, bloom: true, dof: false, density: 0.45, shadowEvery: 2 },
   balanced: { pixelRatio: 1.0, shadow: 2048, msaa: 2, ao: true, aoSamples: 6, bloom: true, dof: false, density: 0.7 },
   high: { pixelRatio: 1.5, shadow: 2048, msaa: 4, ao: true, aoSamples: 10, bloom: true, dof: true, density: 1 },
   ultra: { pixelRatio: 2.0, shadow: 4096, msaa: 4, ao: true, aoSamples: 16, bloom: true, dof: true, density: 1.25 },
@@ -90,7 +90,7 @@ export class Stage {
     this.key.shadow.mapSize.set(q.shadow, q.shadow);
     this.key.shadow.map?.dispose(); (this.key.shadow as unknown as { map: unknown }).map = null;
     this.post.applySettings({ ao: q.ao, aoSamples: q.aoSamples, bloom: q.bloom, dof: q.dof, msaa: q.msaa });
-    this.w = 0; this.resize();
+    this.w = 0; this.resize(); this.shadowTick = 0;
   }
 
   resize(): void {
@@ -149,5 +149,10 @@ export class Stage {
     bg.copy(this.roomBackground).lerp(this.skyColorBot, this.immersive * 0.85);
   }
 
-  render(): void { this.post.render(this.scene, this.camera); }
+  private shadowTick = 0;
+  render(): void {
+    const n = this.quality.shadowEvery ?? 1, sm = this.renderer.shadowMap;
+    if (n > 1) { sm.autoUpdate = false; if (this.shadowTick++ % n === 0) sm.needsUpdate = true; } else sm.autoUpdate = true;
+    this.post.render(this.scene, this.camera);
+  }
 }

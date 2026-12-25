@@ -202,7 +202,13 @@ const tent: ObjectFactory = (def, ctx) => {
   s.add(G.cyl(0.005, 0.005, 0.2, 4).rotateZ(Math.PI / 2), { pos: [0.06, 0.012, 0.7], rot: [0, 0.3 + r() * 0.2, 0], color: PAL.woodPale });
   s.add(G.cone(0.012, 0.03, 4).rotateZ(-Math.PI / 2), { pos: [0.165, 0.012, 0.665], rot: [0, 0.4, 0], color: PAL.steel, metal: 0.8, rough: 0.4 });
   g.add(s.mesh(painted()), c.mesh(painted({ doubleSide: true })));
-  return { id: def.id, group: g, anchor: g.position.clone().add(new THREE.Vector3(0, 0.55, 0)), setState: () => {} };
+  const hl = highlighter(g, PAL.lantern, 0.8);
+  return {
+    id: def.id, group: g, anchor: g.position.clone().add(new THREE.Vector3(0, 0.55, 0)),
+    setState: () => {},
+    setHighlight: (on) => hl.set(on),
+    update: (dt, t) => hl.update(dt, t),
+  };
 };
 
 const campfire: ObjectFactory = (def, ctx) => {
@@ -423,6 +429,9 @@ const statue: ObjectFactory = (def, ctx) => {
 const _gold = new THREE.Color();
 
 // ───────────────────────── rime-frosted footprints ─────────────────────────
+/** the trail of prints, relative to the trace's tile centre (x, z): it wanders north along the old road towards the Door */
+export const TRACE_LINE: readonly (readonly [number, number])[] = [[0.16, 0.62], [0.08, 0.3], [-0.06, 0], [-0.02, -0.4], [0.12, -0.85], [0.3, -1.3], [0.42, -1.8]];
+
 const trace: ObjectFactory = (def, ctx) => {
   const g = new THREE.Group();
   const o = objectOrigin(def, ctx);
@@ -430,7 +439,7 @@ const trace: ObjectFactory = (def, ctx) => {
   const r = mulberry32(55);
   const yAt = (x: number, z: number) => ctx.heightAt(o.x + x, o.z + z) - o.y;
   // the trail wanders north along the old road towards the Door
-  const line: [number, number][] = [[0.16, 0.62], [0.08, 0.3], [-0.06, 0], [-0.02, -0.4], [0.12, -0.85], [0.3, -1.3], [0.42, -1.8]];
+  const line = TRACE_LINE;
   const curve = new THREE.CatmullRomCurve3(line.map(([x, z]) => new THREE.Vector3(x, 0, z)));
   const prints = new Sculpt(331), frost = new Sculpt(332);
   const n = 15, places: THREE.Vector3[] = [];
@@ -441,22 +450,23 @@ const trace: ObjectFactory = (def, ctx) => {
     const fade = 1 - smooth(0.3, 1, t) * 0.78;
     const py = yAt(px, pz) + 0.014;
     places.push(new THREE.Vector3(px, py, pz));
-    const col = new THREE.Color(PAL.frost).multiplyScalar(fade);
+    const col = new THREE.Color('#6fcdf5').multiplyScalar(fade);
     prints.push([px, py, pz], [0, yaw, 0]);
     // small clawed foot: heel pad + three toes ending in claw points (the print heads towards +z)
-    prints.add(G.cyl(0.02, 0.02, 0.004, 8), { scale: [1, 1, 1.25], color: col, glow: 1, vary: 0 });
-    for (const [tx, ta] of [[-0.022, -0.5], [0, 0], [0.022, 0.5]] as [number, number][]) {
-      prints.add(G.cyl(0.008, 0.008, 0.004, 6), { pos: [tx, 0, 0.036 - Math.abs(tx) * 0.3], scale: [1, 1, 1.9], rot: [0, ta, 0], color: col, glow: 1, vary: 0 });
-      prints.add(G.cone(0.005, 0.02, 4).rotateX(Math.PI / 2), { pos: [tx * 1.5, 0, 0.062 - Math.abs(tx) * 0.2], rot: [0, ta, 0], color: col, glow: 1, vary: 0 });
+    const S = 1.45;
+    prints.add(G.cyl(0.02 * S, 0.02 * S, 0.004, 8), { scale: [1, 1, 1.25], color: col, glow: 1, vary: 0 });
+    for (const [tx, ta] of [[-0.022 * S, -0.5], [0, 0], [0.022 * S, 0.5]] as [number, number][]) {
+      prints.add(G.cyl(0.008 * S, 0.008 * S, 0.004, 6), { pos: [tx, 0, 0.036 * S - Math.abs(tx) * 0.3], scale: [1, 1, 1.9], rot: [0, ta, 0], color: col, glow: 1, vary: 0 });
+      prints.add(G.cone(0.005 * S, 0.02 * S, 4).rotateX(Math.PI / 2), { pos: [tx * 1.5, 0, 0.062 * S - Math.abs(tx) * 0.2], rot: [0, ta, 0], color: col, glow: 1, vary: 0 });
     }
     prints.pop();
     // hoar-frost needles rimming each print (they never melt)
     const needles = t < 0.5 ? 5 : 3;
     for (let k = 0; k < needles; k++) {
-      const a = r() * 6.283, d = rrange(r, 0.05, 0.08), h = rrange(r, 0.014, 0.034) * (0.5 + fade * 0.5);
-      frost.add(G.cone(0.006, h, 4), { pos: [px + Math.cos(a) * d, py + h / 2 - 0.006, pz + Math.sin(a) * d], rot: [Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5], color: '#bfe6f6', top: '#f2fbff', rough: 0.18, metal: 0.1, glow: 0.12 * fade, zen: 0.2, vary: 0.05 });
+      const a = r() * 6.283, d = rrange(r, 0.075, 0.1), h = rrange(r, 0.014, 0.034) * (0.5 + fade * 0.5);
+      frost.add(G.cone(0.006, h, 4), { pos: [px + Math.cos(a) * d, py + h / 2 - 0.006, pz + Math.sin(a) * d], rot: [Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5], color: '#8fbdd2', top: '#d4ecf6', rough: 0.25, metal: 0.1, glow: 0.06 * fade, zen: 0.2, vary: 0.05 });
     }
-    frost.add(G.cyl(0.062, 0.07, 0.004, 9), { pos: [px, py - 0.006, pz], color: '#a9cfe0', top: '#d8eef8', rough: 0.25, zen: 0.3, vary: 0.05 });
+    frost.add(G.cyl(0.082, 0.092, 0.004, 9), { pos: [px, py - 0.006, pz], color: '#3f5f72', top: '#587f92', rough: 0.3, zen: 0.3, vary: 0.05 });
   }
   const printMat = emissive('#ffffff', 1);
   printMat.vertexColors = true;
@@ -484,14 +494,14 @@ const trace: ObjectFactory = (def, ctx) => {
       const bright = st === 'examined' || st === 'used' || st === 'active' || st === 'bright';
       const faded = st === 'faded' || st === 'gone' || st === 'spent';
       if (animate && bright) flare.fire();
-      level.set(bright ? 1.7 : faded ? 0.25 : 1, animate, 0.8);
+      level.set(bright ? 1.45 : faded ? 0.25 : 1, animate, 0.8);
     },
     update(dt, t) {
       level.update(dt); flare.update(dt);
       hot += (hotTarget - hot) * (1 - Math.exp(-dt * 8));
       const k = level.v * (0.82 + 0.18 * Math.sin(t * 1.7)) + hot * 0.7;
-      printMat.color.setScalar(1.25 * k);
-      pools.forEach((m, i) => { m.material.opacity = (0.26 - i * 0.05) * k * (0.85 + 0.15 * Math.sin(t * 1.3 + i * 1.9)); });
+      printMat.color.setScalar(0.95 * k);
+      pools.forEach((m, i) => { m.material.opacity = (0.17 - i * 0.035) * k * (0.85 + 0.15 * Math.sin(t * 1.3 + i * 1.9)); });
       wisps.opacity = Math.min(1, 0.7 * k); motes.opacity = Math.min(1, 0.8 * level.v);
     },
     setHighlight: (on) => { hotTarget = on ? 1 : 0; },

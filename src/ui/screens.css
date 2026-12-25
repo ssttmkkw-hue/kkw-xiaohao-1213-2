@@ -126,6 +126,9 @@
 .tr-pause-slot small { display: block; font-family: var(--font-display); font-weight: 700; font-size: calc(0.56rem * var(--tf)); letter-spacing: 0.2em; text-transform: uppercase; color: var(--brass-400); }
 .tr-pause-slot b { display: block; font-weight: 700; font-size: var(--b-sm); line-height: 1.15; color: var(--cream); }
 .tr-pause-slot em { display: block; font-size: var(--b-xs); color: var(--cream-mute); }
+.tr-pause-fallen { margin: 0.2rem 1.2rem 0.6rem; text-align: center; font-style: italic; color: var(--cream-mute); }
+.tr-pause-fallen[hidden] { display: none; }
+.tr-pause[data-defeat='true'] .tr-modal-title { letter-spacing: 0.12em; }
 .tr-pause-keys { margin-top: 0.8rem; text-align: center; font-size: var(--b-xs); font-style: italic; color: var(--cream-mute); white-space: pre-wrap; }
 .tr-pause-keys .tr-key { font-style: normal; margin-right: 0.15em; }
 .tr-pause-confirm { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.9rem; padding: 0.6rem 0 0.4rem; }

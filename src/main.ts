@@ -18,12 +18,15 @@ async function boot(): Promise<void> {
   if (!probe) { fatal('Tabletop Realms needs WebGL 2. Please try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration enabled.'); return; }
   const game = new Game(host, canvas, createUi);
   (window as unknown as { __tr: Game }).__tr = game;
+  // optional URL switches for testing: ?quality=performance|balanced|high|ultra  ?perf (statistics line)
+  const q = new URLSearchParams(location.search), quality = q.get('quality');
   await game.init();
-  if (new URLSearchParams(location.search).has('perf')) {
+  if (quality === 'performance' || quality === 'balanced' || quality === 'high' || quality === 'ultra') game.settings.set({ quality });
+  if (q.has('perf')) {
     const el = document.createElement('div');
     el.style.cssText = 'position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:50;padding:3px 10px;border-radius:6px;background:rgba(10,8,6,.7);color:#e8dcc0;font:12px ui-monospace,monospace;pointer-events:none;white-space:nowrap';
     document.body.appendChild(el);
-    setInterval(() => { const s = game.stats(); el.textContent = `${s.fps.toFixed(0)} fps · ${s.frameMs.toFixed(1)} ms · ${s.drawCalls} draws · ${(s.triangles / 1000).toFixed(0)}k tris · ${s.quality} · ${s.pixels}`; }, 500);
+    setInterval(() => { const s = game.stats(); el.textContent = `${s.fps.toFixed(s.fps < 10 ? 1 : 0)} fps · ${s.frameMs.toFixed(1)} ms · ${s.drawCalls} draws · ${(s.triangles / 1000).toFixed(0)}k tris · ${s.quality} · ${s.pixels}`; }, 500);
   }
   document.getElementById('boot')?.remove();
 }

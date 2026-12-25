@@ -4,7 +4,7 @@ import { h, isOpen, open, setHtml, setText, esc } from './dom';
 import { icon } from './icons';
 import type { UiCtx } from './parts';
 
-export interface PauseUi { el: HTMLElement; set(on: boolean, opts?: { canRestartEncounter: boolean; save: SaveSlotView }): void; isOpen(): boolean; back(): boolean }
+export interface PauseUi { el: HTMLElement; set(on: boolean, opts?: { canRestartEncounter: boolean; save: SaveSlotView; defeat?: boolean }): void; isOpen(): boolean; back(): boolean }
 
 export function createPause(ctx: UiCtx): PauseUi {
   const { handlers } = ctx;
@@ -19,8 +19,9 @@ export function createPause(ctx: UiCtx): PauseUi {
   const restartEnc = item('Restart Encounter', 'restart', () => handlers.restartEncounter());
   const restartAdv = item('Restart Adventure', 'flag', () => showConfirm(true), 'is-danger');
   const settings = item('Settings', 'gear', () => ctx.openSettings());
+  const howto = item('How to Play', 'book', () => ctx.openInfo('howto'));
   const quit = item('Quit to Title', 'home', () => handlers.quitToTitle());
-  const menu = h('nav', 'tr-menu', { 'aria-label': 'Pause menu' }, resume, save, load, restartEnc, restartAdv, settings, quit);
+  const menu = h('nav', 'tr-menu', { 'aria-label': 'Pause menu' }, resume, save, load, restartEnc, restartAdv, settings, howto, quit);
 
   const slot = h('div', 'tr-pause-slot');
   const keys = h('p', 'tr-pause-keys', null,
@@ -32,13 +33,15 @@ export function createPause(ctx: UiCtx): PauseUi {
     h('i', 'tr-pause-confirm-icon', { html: icon('hourglass') }),
     h('p', null, null, h('b', null, { text: 'Restart the whole adventure?' }), h('span', null, { text: 'The party returns to Lanternbrook and the story starts over. Your saved game is kept until you save again.' })),
     h('div', 'tr-pause-confirm-btns', null, no, yes));
-  const showConfirm = (on: boolean): void => { confirm.hidden = !on; menu.hidden = on; slot.hidden = on; keys.hidden = on; if (on) no.focus({ preventScroll: true }); };
+  const showConfirm = (on: boolean): void => { confirm.hidden = !on; menu.hidden = on; slot.hidden = on; keys.hidden = on || panel.dataset.defeat === 'true'; if (on) no.focus({ preventScroll: true }); };
   yes.addEventListener('click', () => { showConfirm(false); handlers.restartAdventure(); });
   no.addEventListener('click', () => showConfirm(false));
 
+  const heading = h('h2', 'tr-modal-title tr-gold-text', { text: 'Paused' });
+  const fallen = h('p', 'tr-pause-fallen', { hidden: true, text: 'The lantern-light gutters. But tales like this one are told more than once.' });
   const panel = h('div', 'tr-modal tr-plate tr-pause', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Paused' },
     h('i', 'tr-corner'), h('i', 'tr-corner'), h('i', 'tr-corner'), h('i', 'tr-corner'),
-    h('h2', 'tr-modal-title tr-gold-text', { text: 'Paused' }), h('div', 'tr-rule', null, h('i')), menu, confirm, slot, keys);
+    heading, h('div', 'tr-rule', null, h('i')), fallen, menu, confirm, slot, keys);
   const el = h('div', 'tr-scrim', { 'data-open': 'false' }, panel);
 
   return {
@@ -46,13 +49,16 @@ export function createPause(ctx: UiCtx): PauseUi {
     set(on, opts): void {
       if (on) {
         showConfirm(false);
+        const defeat = !!opts?.defeat;
+        setText(heading, defeat ? 'The Party Has Fallen' : 'Paused'); fallen.hidden = !defeat;
+        resume.hidden = defeat; save.hidden = defeat; keys.hidden = defeat; panel.dataset.defeat = String(defeat);
         restartEnc.hidden = !(opts?.canRestartEncounter ?? false);
         const s = opts?.save;
         load.disabled = !(s?.exists ?? false);
         setHtml(slot, s && s.exists
           ? `<i>${icon('book')}</i><span><small>Saved adventure</small><b>${esc(s.label)}</b><em>${esc(s.when)}</em></span>`
           : `<i>${icon('book')}</i><span><small>Saved adventure</small><b>Nothing saved yet</b><em>Press F5 at any time to keep your place.</em></span>`);
-        if (!isOpen(el)) { open(el, true); resume.focus({ preventScroll: true }); }
+        if (!isOpen(el)) { open(el, true); (defeat ? (restartEnc.hidden ? load : restartEnc) : resume).focus({ preventScroll: true }); }
       } else open(el, false);
     },
     isOpen: () => isOpen(el),
@@ -86,6 +92,10 @@ const HOWTO = `
 <div><dt>${K('Esc')}</dt><dd>Cancel · pause</dd></div>
 <div><dt>${K('F5')} / ${K('F9')}</dt><dd>Quick save / load</dd></div>
 <div><dt>Right-click</dt><dd>Cancel a readied ability</dd></div>
+<div><dt>Drag · ${K('W')}${K('A')}${K('S')}${K('D')}</dt><dd>Slide the view</dd></div>
+<div><dt>Right-drag · ${K('Z')}${K('X')} · ${K('R')}${K('F')}</dt><dd>Turn and tilt the view</dd></div>
+<div><dt>Wheel · ${K('−')}${K('=')}</dt><dd>Zoom</dd></div>
+<div><dt>${K('C')} · ${K('G')} · ${K('H')}</dt><dd>Next view · tile grid · find the hero</dd></div>
 </dl></section>`;
 
 const CREDITS = `

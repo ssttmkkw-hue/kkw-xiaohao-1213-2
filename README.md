@@ -35,9 +35,9 @@ strongly recommended (Chrome / Edge / Firefox / Safari, current versions).
 | `E` / `Enter` | End turn (continue in conversations) |
 | `Space` | Throw the dice · continue · fast-forward the current action |
 | Drag the dice | Pick them up over the tray and fling them |
-| Left-drag / `W A S D` | Pan the camera |
-| Right-drag / `Q` `E`-style keys shown in *How to Play* | Orbit and tilt |
-| Mouse wheel / pinch | Zoom |
+| Left-drag / `W A S D` / arrows | Pan the camera |
+| Right-drag (or Shift-drag) / `Z` `X` / `R` `F` | Orbit and tilt |
+| Mouse wheel / pinch / `-` `=` | Zoom |
 | `C` | Cycle camera: Tabletop → Tactical → Immersive Miniature |
 | `G` | Toggle the tile grid · `H` centre on the active hero |
 | `Tab` | Next hero (while exploring) · `I` satchel |

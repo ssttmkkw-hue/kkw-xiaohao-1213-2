@@ -122,7 +122,7 @@ export function buildHud(g: Game): HudModel {
     mode: s.mode, boardName: board.name, chapter: s.chapter, chapterTitle: ch?.title ?? '', round: s.combat?.round ?? 0,
     busy: g.busy, playerTurn, controlMode: s.controlMode, playerHeroId: s.playerHeroId, party, turnOrder,
     selectedId: leader, inspect: g.inspectId ? inspectCard(g, g.inspectId) : null,
-    objectives: s.objectives.map((o) => ({ ...o })), inventory, log: s.log.slice(-80).map((l) => ({ seq: l.seq, kind: l.kind, text: l.text })),
+    objectives: s.objectives.map((o) => ({ ...o })), inventory, log: s.log.slice(-80).filter((l) => (l.ev ?? 0) < g.shownSeq).map((l) => ({ seq: l.seq, kind: l.kind, text: l.text })),
     hint, canEndTurn: s.mode === 'combat' && playerTurn, preview: g.busy ? null : g.input.preview, interaction, dialogue, choice, dice: g.diceView,
     cameraMode: g.rig.mode, rollHistory: g.rollHistory,
   };
@@ -149,7 +149,7 @@ export function buildSummary(g: Game, outcome: string): SummaryView {
   const heroDmg = s.party.reduce((a, id) => a + (st.damageDealt[id] ?? 0), 0);
   const totalSecrets = new Set((JSON.stringify(g.content).match(/"type":"secret","id":"[^"]+"/g) ?? [])).size;
   return {
-    outcome, title: e.title, epilogue: e.lines,
+    outcome: outcome === 'calmed' ? 'The Warden at Rest' : outcome === 'defeat' ? 'Defeat' : 'A Hard-Won Victory', title: e.title, epilogue: e.lines,
     stats: [
       { label: 'Dice rolled', value: String(st.rolls) }, { label: 'Critical hits', value: String(st.crits) }, { label: 'Fumbles', value: String(st.fumbles) },
       { label: 'Turns taken', value: String(st.turns) }, { label: 'Checks passed', value: `${st.checksPassed} / ${st.checksPassed + st.checksFailed}` },

@@ -221,7 +221,7 @@ export function snag(solid: Sculpt, hang: Sculpt, at: V3, o: { height: number; s
   // shelf fungus climbing the trunk
   for (let i = 0; i < 4; i++) {
     const t = 0.12 + i * 0.09, c = curve.getPointAt(t), a = a0 + 1 + i * 0.5, rad = tr * (1.4 - t);
-    solid.add(G.cyl(0.07, 0.05, 0.022, 8), { pos: [c.x + Math.cos(a) * rad, c.y, c.z + Math.sin(a) * rad], scale: [1, 1, 0.8], rot: [0, -a, 0], color: o.fungus ?? WW.shroomAmber, top: '#ffe0a0', glow: o.fungus ? 1.2 : 0.5, rough: 0.6, vary: 0 });
+    solid.add(G.cyl(0.07, 0.05, 0.022, 8), { pos: [c.x + Math.cos(a) * rad, c.y, c.z + Math.sin(a) * rad], scale: [1, 1, 0.8], rot: [0, -a, 0], color: o.fungus ?? WW.shroomAmber, top: '#ffe0a0', glow: o.fungus ? 0.7 : 0.4, rough: 0.6, vary: 0 });
   }
 }
 
@@ -293,7 +293,7 @@ export function waystone(solid: Sculpt, foliage: Sculpt, at: V3, o: { h?: number
   const tap = 0.28;
   solid.add(jitter(taper(G.rbox(w, h, d, 0.05, 3), (t) => 1 - t * tap), 0.022, o.seed, 2.4), { pos: [0, h / 2, 0], flat: true, color: WW.stoneDark, top: WW.stoneLight, rough: 0.92, zen: 0.5, ao: 0.3, vary: 0.1 });
   // glyph (flame within a ring, the Lantern sigil) + tally marks, carved on the +z face
-  const glow = o.glow ?? 0.6, gy = h * 0.62, zf = (d / 2) * (1 - tap * 0.62) + 0.004;
+  const glow = o.glow ?? 0.45, gy = h * 0.62, zf = (d / 2) * (1 - tap * 0.62) + 0.004;
   const col = WW.rune;
   solid.push([0, gy, zf], [-Math.atan2((d / 2) * tap, h), 0, 0]);
   const kind = o.glyph ?? 0;

@@ -78,6 +78,9 @@ export class WorldUi {
   bark(id: string, anchor: Anchor, text: string, team: string, seconds = 2.6): void {
     if (!this.showBarks) return;
     this.barks.get(id)?.el.remove();
+    // speech bubbles of figures standing close together would overlap: the newer line takes over
+    const here = this.rig.project(anchor(), new THREE.Vector3());
+    for (const [oid, o] of this.barks) { if (oid === id) continue; const p = this.rig.project(o.anchor(), new THREE.Vector3()); if (Math.abs(p.x - here.x) < 260 && Math.abs(p.y - here.y) < 90) o.t = Math.max(o.t, o.dur - 0.05); }
     const el = document.createElement('div'); el.className = `wu-bark ${team === 'enemies' ? 'enemy' : ''}`; el.textContent = text; this.root.appendChild(el);
     requestAnimationFrame(() => el.classList.add('show'));
     this.barks.set(id, { el, anchor, t: 0, dur: seconds + text.length * 0.035 });

@@ -2,6 +2,8 @@
 export type QualityName = 'performance' | 'balanced' | 'high' | 'ultra';
 export interface Settings {
   quality: QualityName;
+  /** true until the player picks a preset: the game may then step the preset down by itself if frames are slow */
+  autoQuality: boolean;
   /** tilt-shift depth of field (also depends on the quality preset) */
   dof: boolean;
   volumes: { master: number; sfx: number; music: number; ambience: number; voice: number };
@@ -33,7 +35,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  quality: 'balanced', dof: true,
+  quality: 'balanced', autoQuality: true, dof: true,
   volumes: { master: 0.85, sfx: 0.9, music: 0.6, ambience: 0.7, voice: 0.8 },
   animSpeed: 1, diceSpeed: 1, quickDice: false, diceStyle: 'ivory',
   cinematics: true, cameraShake: true, reducedMotion: false, minis: 'living',
