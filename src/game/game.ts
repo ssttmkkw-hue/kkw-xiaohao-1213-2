@@ -267,7 +267,9 @@ export class Game {
     const inScene = (o: THREE.Object3D | null): boolean => { for (; o; o = o.parent) if (o === this.stage.scene) return true; return false; };
     this.stage.practicals = this.stage.practicals.filter((p) => inScene(p.light));
     const def = this.content.boards[boardId];
+    const t0 = performance.now();
     const board = buildBoard(def, this.stage); this.board = board;
+    this.buildMs[def.id] = Math.round(performance.now() - t0);   // CPU time to generate this board's geometry and textures (shown by ?perf)
     this.stage.scene.add(board.group);
     const rt = this.state.boards[boardId];
     this.shownObj.clear();
@@ -643,7 +645,9 @@ export class Game {
   };
   drawCalls = 0; triangles = 0; private slowFrames = 0;
   /** live renderer statistics for the optional performance overlay (`?perf`) and the test report */
-  stats(): { fps: number; frameMs: number; drawCalls: number; triangles: number; geometries: number; textures: number; quality: string; pixels: string } {
+/** milliseconds spent generating each board, by board id */
+  buildMs: Record<string, number> = {};
+    stats(): { fps: number; frameMs: number; drawCalls: number; triangles: number; geometries: number; textures: number; quality: string; pixels: string } {
     const r = this.stage.renderer, sz = r.getDrawingBufferSize(new THREE.Vector2());
     return { fps: Math.round(this.fps * 10) / 10, frameMs: Math.round(this.frameMs * 10) / 10, drawCalls: this.drawCalls, triangles: this.triangles, geometries: r.info.memory.geometries, textures: r.info.memory.textures, quality: this.stage.qualityName, pixels: `${sz.x}×${sz.y}` };
   }

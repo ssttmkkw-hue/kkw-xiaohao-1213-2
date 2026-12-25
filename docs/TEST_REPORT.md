@@ -153,4 +153,20 @@ calls, triangles, preset and render size. `?quality=performance|balanced|high|ul
 
 ## 7. Known issues
 
-<!-- ISSUES -->
+Seen during the runs above and not fixed in V0.1:
+
+* **No hardware-GPU measurement.** Everything in this report ran on a CPU rasteriser. Frame rate, shader
+  compilation hitches and memory use on real graphics hardware are unknown.
+* **Nobody has listened to the game.** Sound and music are synthesised at run time; levels were measured, the mix
+  was never heard.
+* **Small windows.** Below roughly 1100 × 620 the dice result panel and the inspect panel can overlap, and the
+  objectives list can run into the party frames.
+* **Scenery in front of figures.** In the Tabletop view the forest canopy can hide a figure standing behind a
+  tree; the camera can be turned (`Z` / `X`) or switched to Tactical, but there is no automatic cut-away.
+* **One turn in the hand-played battle** did not accept a click-move for the ranger (three tiles from a goblin); it
+  was not reproduced or diagnosed. The turn could be ended normally.
+* **Long first load.** All geometry and textures are generated when a board is first opened; on the software
+  renderer that takes 10–25 s per board. It was not timed on hardware.
+* **Speech bubbles** of two figures standing far apart can still cover scenery or each other's name plates.
+
+Wider limitations of the design and content are listed in [`LIMITATIONS.md`](LIMITATIONS.md).

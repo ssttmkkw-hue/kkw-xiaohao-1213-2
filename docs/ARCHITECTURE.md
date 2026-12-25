@@ -67,6 +67,15 @@ interactions) and the scenario (chapters, triggers, encounters, dialogues). Scri
   (movement, facing, rings, flashes, fade, anchors, "physical piece" mode) and the sculpts.
 * `dice/` — rounded polyhedra, five materials, the felt tray and `DiceSystem`.
 
+### `src/game` — the director
+
+The only layer that knows about all the others. `game.ts` owns the loop, the state and the `act()` entry point;
+`presenter.ts` replays engine events as animation, sound, camera and dice (it cannot change an outcome);
+`input.ts` turns pointer, key and touch input into validated actions; `hud.ts` builds the view-models;
+`camera.ts` is the three-mode camera rig; `overlay.ts` draws ranges, paths and areas on the board; `vfx.ts`
+spell and impact effects; `worldui.ts` name plates, damage numbers and speech bubbles; `cards.ts` the hero cards
+lying on the table; `portrait.ts` renders the miniature portraits; `save.ts` and `settings.ts` persistence.
+
 ### `src/audio`
 
 One `AudioEngine` over Web Audio: synthesised sound effects (role-based loudness), layered ambience per

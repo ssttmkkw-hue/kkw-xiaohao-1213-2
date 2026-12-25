@@ -24,9 +24,9 @@ async function boot(): Promise<void> {
   if (quality === 'performance' || quality === 'balanced' || quality === 'high' || quality === 'ultra') game.settings.set({ quality });
   if (q.has('perf')) {
     const el = document.createElement('div');
-    el.style.cssText = 'position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:50;padding:3px 10px;border-radius:6px;background:rgba(10,8,6,.7);color:#e8dcc0;font:12px ui-monospace,monospace;pointer-events:none;white-space:nowrap';
+    el.style.cssText = 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:50;padding:3px 10px;border-radius:6px;background:rgba(10,8,6,.7);color:#e8dcc0;font:12px ui-monospace,monospace;pointer-events:none;white-space:nowrap';
     document.body.appendChild(el);
-    setInterval(() => { const s = game.stats(); el.textContent = `${s.fps.toFixed(s.fps < 10 ? 1 : 0)} fps · ${s.frameMs.toFixed(1)} ms · ${s.drawCalls} draws · ${(s.triangles / 1000).toFixed(0)}k tris · ${s.quality} · ${s.pixels}`; }, 500);
+    setInterval(() => { const s = game.stats(); el.textContent = `${s.fps.toFixed(s.fps < 10 ? 1 : 0)} fps · ${s.frameMs.toFixed(1)} ms · ${s.drawCalls} draws · ${(s.triangles / 1000).toFixed(0)}k tris · ${s.quality} · ${s.pixels}${Object.entries(game.buildMs).map(([k, v]) => ` · ${k} built in ${v} ms`).join('')}`; }, 500);
   }
   document.getElementById('boot')?.remove();
 }

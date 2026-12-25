@@ -11,13 +11,14 @@ made by the development agent through a headless browser with software rendering
   console. The Balanced / High / Ultra presets were rendered for screenshots but never timed on hardware.
 * **Browsers other than Chromium.** Firefox and Safari (including iOS Safari) were not run. The code uses standard
   WebGL 2, Web Audio and Pointer Events only, but that is an expectation, not a test result.
-* **Touch devices.** Pan / pinch / twist / tap handling is implemented and was exercised only through synthetic
-  pointer events on a desktop-sized viewport. Layout on phone-sized screens was not tuned.
+* **Touch devices.** Pan / pinch / twist / tap handling is implemented and was never exercised. Layout on
+  phone-sized screens was not tuned.
 * **Audio by ear.** All 93 sound effects, the ambience beds and the music are synthesised at run time. Their loudness
-  was measured numerically and their spectra inspected; no person has listened to them. Expect balance problems.
-* **A human playthrough.** The whole adventure was completed by the scripted director (and the rules by unit tests),
-  not by a person clicking through it. Difficulty, pacing (target 20–40 minutes) and clarity for a first-time player
-  are estimates.
+  was measured numerically; no person has listened to them. Expect balance problems.
+* **A human playthrough.** The whole adventure was completed by the scripted director (and the rules by unit tests);
+  individual flows — walking, talking, one battle, dice, items, orders, saving, defeat — were driven with real mouse
+  and keyboard events by a script. No person has played it. Difficulty, pacing (target 20–40 minutes) and clarity
+  for a first-time player are estimates.
 
 ## Implemented but shallow or experimental
 
@@ -47,7 +48,7 @@ made by the development agent through a headless browser with software rendering
   highlights were not checked against colour-vision deficiencies).
 * More than one adventure, character creation, levelling, an equipment screen (items are consumables and three
   passive trinkets).
-* Character art beyond procedural sculpts: miniatures are built from code (140–320 parts each). They read well at
+* Character art beyond procedural sculpts: miniatures are built from code (roughly 130–320 parts each). They read well at
   board distance; extreme close-ups show their construction.
 
 ## Known defects and rough edges

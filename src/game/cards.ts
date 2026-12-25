@@ -11,7 +11,7 @@ const W = 2.1, H = 2.95;
 
 function paint(info: CardInfo, tex: THREE.CanvasTexture): void {
   const c = tex.image as HTMLCanvasElement, g = c.getContext('2d')!, w = c.width, h = c.height;
-  const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#efe2c4'); bg.addColorStop(1, '#d9c69c');
+  const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#cdb88a'); bg.addColorStop(1, '#ad9463');
   g.fillStyle = bg; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(90,60,30,${Math.random() * 0.05})`; g.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 5, 1 + Math.random() * 2); }
   g.strokeStyle = '#8a6a2c'; g.lineWidth = 10; g.strokeRect(14, 14, w - 28, h - 28);
@@ -44,8 +44,8 @@ export class HeroCards {
       const canvas = document.createElement('canvas'); canvas.width = 420; canvas.height = 590;
       const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
       paint(info, tex);
-      const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62 });
-      const edge = new THREE.MeshStandardMaterial({ color: '#e6d7b4', roughness: 0.8 });
+      const face = new THREE.MeshStandardMaterial({ map: tex, color: '#b9b2a6', roughness: 0.78 });   // paper under candle-light: keep it below white
+      const edge = new THREE.MeshStandardMaterial({ color: '#a8966c', roughness: 0.85 });
       // box faces: +x −x +y −y +z −z → the card lies flat, artwork on +y
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(W, 0.03, H), [edge, edge, face, this.back, edge, edge]);
       mesh.castShadow = true; mesh.receiveShadow = true;

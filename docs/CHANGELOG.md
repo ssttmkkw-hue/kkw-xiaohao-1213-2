@@ -35,7 +35,8 @@ What exactly was run, and with what result, is in [`TEST_REPORT.md`](TEST_REPORT
 * One skeleton rig and 39 procedural animation clips: idles per character, walk / run, attacks, spells, bow shots,
   blocks, dodges, hits, staggers, defeat, revive, victory, interaction, talking, cheering, cowering, the Sentinel's
   awakening. Head tracking, hit flinch, capes. **Rendered.**
-* Optional **Physical Piece** mode (figures hop and tilt like hand-moved pieces). **Implemented.**
+* Optional **Physical Piece** mode (figures hop and tilt like hand-moved pieces). **Rendered** (one screenshot);
+  not watched in motion.
 
 ### Rules — "The Lantern Rules"
 
@@ -52,7 +53,8 @@ What exactly was run, and with what result, is in [`TEST_REPORT.md`](TEST_REPORT
 
 * Physically simulated D4, D6, D8, D10, D12, D20 in five finishes, thrown into the tray by button, key or
   drag-and-fling; quick-roll option; modifiers, target and outcome shown; roll history. **Verified** (the face that
-  lands equals the engine's roll in 240/240 sampled throws per die type); drag-throw **implemented**.
+  lands equals the engine's roll in 240/240 sampled throws per die type; button, key and drag throws all exercised
+  in the browser).
 * The engine rolls first with its seeded generator; the visible throw is a real simulation whose die is labelled so
   that the pre-determined face comes up. No re-rolls, no weighting. **Verified.**
 
@@ -60,17 +62,25 @@ What exactly was run, and with what result, is in [`TEST_REPORT.md`](TEST_REPORT
 
 * Four chapters, 59 authored interactions on 40 board objects, a non-combat resolution for the forest spirit, three fights and
   a boss with two endings (destroy or calm), an epilogue that reflects your choices and a statistics page.
-  **Verified** by an automated playthrough of the real build and by a scripted engine playthrough for both endings.
+  **Verified**: both endings reached in automated playthroughs of the real build (calmed in the text-interface
+  harness, destroyed with the full interface on screen) and in a scripted engine playthrough.
 
 ### Interface
 
 * Title screen, party setup (control mode, lead hero), HUD (party frames, ability bar with costs and reasons, turn
   order, objectives, chronicle), dialogue with portraits and choices, dice panel, tooltips, inspect panel, satchel,
-  pause menu, settings, *How to Play*, defeat and summary screens. **Rendered**, flows **verified** headlessly.
-* Save / load (manual, autosave, restart encounter). **Verified.**
+  pause menu, settings, *How to Play*, defeat and summary screens. **Rendered**, flows **verified** headlessly
+  with real mouse and keyboard input (see the test report for the exact list).
+* Hero cards and figures are both valid click targets for ally spells and items; companion orders from a chip on
+  each companion's card. **Verified.**
+* Save / load (manual, autosave, restart encounter after a defeat). **Verified.**
 * Settings: graphics preset, five volume sliders, animation speed, dice speed and style, quick dice, cinematics,
   camera shake, reduced motion, text scale, high contrast, always-show grid, barks, damage numbers, hide table,
-  miniature style. **Implemented**, a subset **verified**.
+  miniature style. **Implemented**; graphics preset, miniature style, high contrast, grid and text scale
+  **rendered**, the rest untested one by one.
+* Four graphics presets; the game steps down one preset by itself when frames stay above 45 ms for several
+  seconds, until you choose a preset yourself. **Implemented** (the step-down was seen to trigger under the
+  software renderer; never tried on a real GPU).
 
 ### Audio
 

@@ -71,7 +71,7 @@ export class WorldUi {
 
   float(pos: THREE.Vector3, text: string, kind: 'damage' | 'crit' | 'heal' | 'miss' | 'status' | 'info' | 'block' = 'damage'): void {
     if (!this.showNumbers && (kind === 'damage' || kind === 'heal' || kind === 'crit')) return;
-    const el = document.createElement('div'); el.className = `wu-float ${kind}`; el.textContent = text; this.root.appendChild(el);
+    const el = document.createElement('div'); el.className = `wu-float ${kind}`; el.textContent = text; el.style.opacity = '0'; this.root.appendChild(el);   // invisible until the first update has placed it
     const stack = this.floats.filter((f) => f.pos.distanceToSquared(pos) < 0.3 && f.t < 0.35).length;
     this.floats.push({ el, pos: pos.clone().add(new THREE.Vector3(0, stack * 0.22, 0)), t: 0, dur: kind === 'crit' ? 1.6 : 1.2, dx: (Math.random() - 0.5) * 26 });
   }
@@ -81,7 +81,7 @@ export class WorldUi {
     // speech bubbles of figures standing close together would overlap: the newer line takes over
     const here = this.rig.project(anchor(), new THREE.Vector3());
     for (const [oid, o] of this.barks) { if (oid === id) continue; const p = this.rig.project(o.anchor(), new THREE.Vector3()); if (Math.abs(p.x - here.x) < 260 && Math.abs(p.y - here.y) < 90) o.t = Math.max(o.t, o.dur - 0.05); }
-    const el = document.createElement('div'); el.className = `wu-bark ${team === 'enemies' ? 'enemy' : ''}`; el.textContent = text; this.root.appendChild(el);
+    const el = document.createElement('div'); el.className = `wu-bark ${team === 'enemies' ? 'enemy' : ''}`; el.textContent = text; el.style.transform = 'translate(-9999px,0)'; this.root.appendChild(el);
     requestAnimationFrame(() => el.classList.add('show'));
     this.barks.set(id, { el, anchor, t: 0, dur: seconds + text.length * 0.035 });
   }
